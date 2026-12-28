@@ -70,17 +70,29 @@ def test(tmp,exe,missing_blue=False):
                 buf=p.arg(1)
                 assert p.arg(2)==32
                 n=p.u32(buf+4)
-                assert n==(56448 if mode=='fallback' else 61440)
-                assert p.u32(p.u32(buf))==0
-                assert p.u32(p.u32(buf)+4*1544)!=0
+                assert n==1920
+                if events.count(name)==1: assert p.u32(p.u32(buf))==0
+                assert p.u32(p.u32(buf)+4*200)!=0
+                if mode=='third_write' and events.count(name)==3: return 8
                 if mode=='bad_write': return 6
                 if mode not in ('timeout_tone','abort_tone','lost_tone','swipe_tone'): p.w32(buf+16,1)
-            if name=='waveOutPrepareHeader' and mode=='bad_prepare': return 7
+            if name=='waveOutPrepareHeader':
+                assert p.arg(2)==32 and p.u32(p.arg(1)+4)==1920
+                if mode=='bad_prepare': return 7
+                if mode=='eleven_twice': return 11
+                if mode=='eleven' and events.count(name)==4: return 11
             return 0
         return fn
     wave_names=['waveOut'+x for x in ('Open','PrepareHeader','Write','Reset','UnprepareHeader','Close')]
     arm.CALLS.update({media:lambda p,t:0x70222000,waveid:device})
     arm.CALLS.update({n:wave(n) for n in wave_names})
+    bg='?GetDriverDisplayBackGroundSettings@APS_UserDataSetting@@QAAEXZ'
+    kind='?GetCombinedInstrument@APS_SharedMemoryCarConfigGetter@@QAAEXZ'
+    sm,sd,um,ud=['??'+a+'APS_'+b+'Setting@@'+c+'@XZ' for b in ['System','UserData'] for a,c in [('0','QAA'),('1','UAA')]]
+    settings=[sm,sd,um,ud,bg,kind]
+    def make_setting(p,t):
+        events.append('make_setting')
+        return p.arg(0)
     def resolve(p,t):
         name=p.wstr(p.arg(1))
         if p.arg(0)==101:
@@ -88,8 +100,9 @@ def test(tmp,exe,missing_blue=False):
             if mode=='no_audio' and name==release: return 0
             return 0 if mode=='missing' else p.stub(name)
         if p.arg(0)==105:
-            assert name=='?GetDriverDisplayBackGroundSettings@APS_UserDataSetting@@QAAEXZ'
-            return 0 if mode=='no_reader' else p.stub('never_call_settings')
+            assert name in settings,name
+            if (mode=='no_reader' and name==bg) or (mode=='no_user_drop' and name==ud): return 0
+            return p.stub(name)
         if p.arg(0)==104:
             assert name in wave_names
             return 0 if mode=='no_wave' else p.stub(name)
@@ -123,6 +136,8 @@ def test(tmp,exe,missing_blue=False):
         ask:record('request',lambda:int(mode!='ask_fails')),
         stopped:record('stopped',1),
         release:record('release',lambda:int(mode!='release_fails'))})
+    arm.CALLS.update({sm:make_setting,um:make_setting,sd:record('drop_setting',0),ud:record('drop_setting',0),
+        bg:record('view',lambda:0 if mode=='blank_view' else 7),kind:record('kind',2)})
     def submit(p,t):
         assert p.arg(0)==0x70220000
         fields=[]
@@ -149,6 +164,8 @@ def test(tmp,exe,missing_blue=False):
         calls.append(fields[3])
         return int(mode!='refused' and not (mode=='reject_text' and fields[3]=='A0 / TEXT') and not (mode=='reject_second' and fields[3]=='A2 / ORANGE') and not (mode=='clear_error' and not any(fields)))
     def attributes(p,t):
+        if p.wstr(p.arg(0)) in (APP+'screen.mp4',APP+'small.mp4',APP+'wide.mp4',APP+'frames.png'):
+            return arm.INVALID if missing_blue and p.wstr(p.arg(0))==APP+'wide.mp4' else 0x80
         if p.wstr(p.arg(0))==APP+'qml\\Second.qml': return 0x80
         if p.wstr(p.arg(0)).startswith(APP+'area'): return arm.INVALID if missing_blue else 0x80
         if p.wstr(p.arg(0)).startswith(APP+'step'): return arm.INVALID if missing_blue else 0x80
@@ -207,6 +224,7 @@ def test(tmp,exe,missing_blue=False):
     emit('fullScreenAsked')
     layout(4)
     assert not calls and val('nativeReady')==1 and prop['safeHeight']==856
+    assert val('installedMedia')==(11 if missing_blue else 15)
     start(0); start(9)
     assert not calls and not val('activeTest')
     results={}
@@ -345,9 +363,18 @@ def test(tmp,exe,missing_blue=False):
             assert calls==[1,2,3,''] and events==['request','release'],(calls,events)
             assert val('accepted')==(7 if mode=='area' else 3)
         results['sizes_'+mode]=[val('resultA'),val('accepted')]
+    for mode in ([] if missing_blue else ['raw_view','blank_view','no_reader','no_user_drop','denied']):
+        events.clear()
+        start(11)
+        advance(450)
+        assert not val('activeTest') and val('dimKind')==(-1 if mode=='denied' else 2),(mode,prop)
+        assert val('dimView')==(7 if mode=='raw_view' else 0 if mode=='blank_view' else -1)
+        assert events.count('make_setting')==events.count('drop_setting')==(0 if mode=='denied' else 2 if mode in ('raw_view','blank_view') else 1)
+        results['read_'+mode]=[val('dimKind'),val('dimView')]
+        proc.check_all()
     prior=(val('accepted'),val('resultA'),val('returned'))
     for mode,expected in ([] if missing_blue else [('no_wave',-21),('no_channel',-22),('bad_open',-23),
-              ('bad_prepare',-24),('bad_write',-25),('timeout_tone',-28),('lost_tone',-11),('abort_tone',3),
+              ('eleven',2),('eleven_twice',-24),('third_write',-25),('bad_prepare',-24),('bad_write',-25),('timeout_tone',-28),('lost_tone',-11),('abort_tone',3),
               ('swipe_tone',3),('fallback',2),('tone',2),('denied',-5)]):
         calls.clear()
         events.clear()
@@ -367,8 +394,16 @@ def test(tmp,exe,missing_blue=False):
         assert events[0]=='request' and events[-1]==('request' if mode=='denied' else 'stopped' if mode=='lost_tone' else 'release'),events
         if 'waveOutWrite' in events:
             assert events[-3:-1]==['waveOutUnprepareHeader','waveOutClose'],events
-            assert ('waveOutReset' in events)==(mode in ('timeout_tone','abort_tone','lost_tone','swipe_tone')),events
-        if expected==2: assert val('toneRate')==(44100 if mode=='fallback' else 48000)
+            assert ('waveOutReset' in events)==(mode in ('timeout_tone','abort_tone','lost_tone','swipe_tone','third_write')),events
+        if expected==2:
+            assert events.count('waveOutWrite')==6
+            assert val('toneRate')==(44100 if mode in ('eleven','fallback') else 48000)
+            assert events.count('waveOutUnprepareHeader')==(9 if mode=='eleven' else 6)
+        if mode=='eleven':
+            assert val('toneBlock')==4 and events.count('waveOutClose')==2
+        if mode=='eleven_twice':
+            assert val('toneBlock')==1 and val('toneError')==11 and events.count('waveOutClose')==2
+            assert 'waveOutWrite' not in events
         results['audio_'+mode]=[val('toneState'),val('toneRate'),val('toneReturn')]
         proc.check_all()
     return results

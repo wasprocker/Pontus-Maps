@@ -13,11 +13,39 @@ static QString qs(const wchar_t *s) {
 
 #include "second.h"
 #include "tone.h"
-// Only look up the setting reader. Its data layout is not verified on 3.0.
+// Probing does not instantiate the reader. Only the manual read asks for
+// the two bytes. Never infer a licence, navigation mode or size from a byte.
+static HANDLE appSettings() {
+    static HANDLE lib=0;
+    if(!lib) lib=LoadLibraryW(L"\\Windows\\AppSettingLib.dll");
+    return lib;
+}
+static const wchar_t *readViewName=L"?GetDriverDisplayBackGroundSettings@APS_UserDataSetting@@QAAEXZ";
 static int backgroundReader() {
-    static HANDLE settings=0;
-    if(!settings) settings=LoadLibraryW(L"\\Windows\\AppSettingLib.dll");
-    return settings && GetProcAddressW(settings,L"?GetDriverDisplayBackGroundSettings@APS_UserDataSetting@@QAAEXZ") ? 1:0;
+    HANDLE lib=appSettings();
+    return lib && GetProcAddressW(lib,readViewName) ? 1:0;
+}
+static int readSetting(bool view) {
+    typedef void *(*Make)(void *);
+    typedef void (*Drop)(void *);
+    typedef unsigned char (*Byte)(void *);
+    static bool disabled=false;
+    static struct { unsigned room[256]; volatile unsigned guard; } slot __attribute__((aligned(64)));
+    HANDLE lib=appSettings();
+    if(disabled || !lib) return -1;
+    Make make=(Make)GetProcAddressW(lib,view?L"??0APS_UserDataSetting@@QAA@XZ":L"??0APS_SystemSetting@@QAA@XZ");
+    Drop drop=(Drop)GetProcAddressW(lib,view?L"??1APS_UserDataSetting@@UAA@XZ":L"??1APS_SystemSetting@@UAA@XZ");
+    Byte get=(Byte)GetProcAddressW(lib,view?readViewName:L"?GetCombinedInstrument@APS_SharedMemoryCarConfigGetter@@QAAEXZ");
+    if(!make || !get || !drop) return -1;
+    memset(slot.room,0,sizeof slot.room);
+    const unsigned check=0xb8674d33u;
+    slot.guard=check;
+    if(make(slot.room)!=slot.room || slot.guard!=check) { disabled=true; return -1; }
+    int value=get(slot.room);
+    if(slot.guard!=check) { disabled=true; return -1; }
+    drop(slot.room);
+    if(slot.guard!=check) { disabled=true; return -1; }
+    return value;
 }
 // These optional interfaces are resolved only for the selected parked test.
 // The secondary surface is opened for a size query only. No drawing or mapping.
@@ -178,7 +206,7 @@ class DisplayTest : public QObject {
             else if(owner>=0) prop(key,(release(audio)&255)?1:-1);
         }
         owns=false;
-        prop(mode==8?"toneState":mode==2 || mode==5?"resultB":"resultA",state);
+        prop(mode==8?"toneState":mode==2 || mode==5 || mode==11?"resultB":"resultA",state);
         mode=0;
         prop("activeTest",0);
     }
@@ -191,7 +219,7 @@ protected:
             else if(elapsed>=2500) { prop("windowCode",2); finish(2); }
             return;
         }
-        if(mode==2 || mode==5) {
+        if(mode==2 || mode==5 || mode==11) {
             int w=0,h=0,api=-1;
             int state=querySecondary(w,h,api);
             prop("displayAPI",api);
@@ -201,6 +229,10 @@ protected:
             if(state==2) {
                 prop("qtCount",preview.screenCount());
                 prop("reader",backgroundReader());
+                if(mode==11) {
+                    prop("dimKind",readSetting(false));
+                    prop("dimView",readSetting(true));
+                }
             }
             if(mode==5 && state==2) {
                 int code=api==15?preview.start(secondPath):-6;
@@ -219,6 +251,7 @@ protected:
             if(mode==8) {
                 int rc=testTone.start(focusStatus);
                 prop("toneRate",testTone.rate);
+                prop("toneBlock",testTone.failedBlock);
                 prop("toneError",testTone.error);
                 if(rc!=1) { finish(rc-20); return; }
                 prop("toneState",4);
@@ -250,6 +283,14 @@ public:
     const QMetaObject *metaObject() const override { return qobject_meta_import; }
     DisplayTest(QObject *o,const wchar_t *dir):QObject(0),root(o),dim(0),send(0),timer(0),mode(0),last(0),sent(0),began(0),owns(false),requested(false),audio(0),request(0),release(0) {
         wsprintfW(secondPath,L"%sqml\\Second.qml",dir);
+        const wchar_t *clips[]={L"screen.mp4",L"small.mp4",L"wide.mp4",L"frames.png"};
+        int installed=0;
+        for(int i=0;i<4;i++) {
+            wchar_t path[288];
+            wsprintfW(path,L"%s%s",dir,clips[i]);
+            if(ihu_file_exists(path)) installed|=1<<i;
+        }
+        prop("installedMedia",installed);
         const wchar_t *names[]={L"blue.png",L"orange.png",L"step1.png",L"step2.png",L"step3.png",L"step4.png",
                                 L"step5.png",L"step6.png",L"step7.png",L"step8.png",L"area1.png",L"area2.png",L"area3.png"};
         for(int i=0;i<13;i++) {
@@ -266,13 +307,14 @@ public:
     }
     void stop() { if(mode) finish(3); }
     void run(int which) {
-        if(mode || (which!=1 && which!=2 && which!=5 && which!=6 && which!=8 && which!=10)) return;
+        if(mode || (which!=1 && which!=2 && which!=5 && which!=6 && which!=8 && which!=10 && which!=11)) return;
         mode=which; last=0; sent=0;
         prop("activeTest",mode);
-        bool media=mode!=2 && mode!=5;
+        bool media=mode!=2 && mode!=5 && mode!=11;
+        if(mode==11) { prop("dimKind",-1); prop("dimView",-1); }
         prop(mode==8?"toneState":media?"resultA":"resultB",1);
         if(mode==8) {
-            prop("toneRate",0); prop("toneError",0); prop("toneReturn",0);
+            prop("toneBlock",0); prop("toneRate",0); prop("toneError",0); prop("toneReturn",0);
             if(!openMedia()) { finish(-2); return; }
         } else if(media) {
             prop("frame",0);

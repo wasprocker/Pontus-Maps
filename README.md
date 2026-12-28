@@ -10,19 +10,19 @@ Lägg till `wasprocker/Pontus-Maps` manuellt i Homebrew under Repositories. Väl
 
 Det finns ingen automatisk kontroll av hastighet eller växelläge. Avsluta före körning. Avbryt direkt om instrumenten beter sig oväntat.
 
-### Version 0.3.1
+### Version 0.3.2
 
 Kör utan CarPlay till att börja med. Filmerna är avsiktligt ljudlösa. Bara knappen **Testton** spelar ljud.
 
 1. **Kör serien** mäter B, jämför tre kartformat via A, visar en referenssekvens och provar tre filmer följt av 15 pekmål. Avbryt om instrument eller ljud beter sig oväntat. Efter ett avbrott kan du köra enskilda tester.
 2. **Testton** är ett eget val. Kontrollera att volymen är låg. Lyssna efter en kort ton. Kontrollera sedan om den vanliga ljudkällan fungerar. Välj den själv vid behov.
-3. **Visa B** är också separat. Kör sist. Notera om B faktiskt syntes mellan mätarna. Fotografera hela resultatsidan innan du stänger. Resultaten finns bara i minnet.
+3. **Läs B** är separat. Kör sist. Notera värdena för instrumenttyp och vy. Fotografera hela resultatsidan innan du stänger. Resultaten finns bara i minnet.
 
 #### B · Förardisplay
 
-**Mät B** öppnar och mäter den andra bildytan två gånger. 4/4 betyder att fyra funktioner finns i GraphicsLib. Appen anropar ingen av dem. Den räknar skärmarna som Qt rapporterar och kontrollerar om AppSettingLib har en funktion för att läsa valet av bakgrund. Den anropar inte läsfunktionen, eftersom formatet för 3.0 inte är verifierat. Om Qt-antalet inte kan läsas visas ett frågetecken. En bildyta på 640 × 480 kan finnas även när Qt bara ser en skärm.
+**Mät B** öppnar och mäter den andra bildytan två gånger. 4/4 betyder att fyra funktioner finns i GraphicsLib. Appen anropar ingen av dem. Den räknar skärmarna som Qt rapporterar och kontrollerar om AppSettingLib har en funktion för att läsa valet av bakgrund. Bara **Läs B** anropar läsfunktionerna för instrumenttyp och bakgrundsval. De två råvärdena har ingen verifierad tolkning på IHU 3.0. Frågetecken betyder att värdet saknas. Läs igen efter ett manuellt byte i bilens meny för att jämföra. Om appen startar om försvinner tidigare mätningar. Om Qt-antalet inte kan läsas visas ett frågetecken. En bildyta på 640 × 480 kan finnas även när Qt bara ser en skärm.
 
-**Visa B** försöker öppna ett litet fönster i 2,5 sekunder om det finns exakt två olika Qt-skärmar, en verifierad primär skärm och en separat på 640 × 480. Ett avslag visar inte att en licens saknas. Appen ändrar inga inställningar i bilen, låser inte upp Sensus Navigation och skriver inte direkt till register eller bildbuffertar.
+Om Qt rapporterar två skärmar ersätts Mät B med **Visa B**. Den försöker öppna ett litet fönster i 2,5 sekunder om det finns exakt två olika Qt-skärmar, en verifierad primär skärm och en separat på 640 × 480. Ett avslag visar inte att en licens saknas. Appen ändrar inga inställningar i bilen, låser inte upp Sensus Navigation och skriver inte direkt till register eller bildbuffertar.
 
 #### A · Kartformat
 
@@ -32,11 +32,11 @@ Välj **Visa nuvarande media** i bilen. **Format** jämför blå 1 (200 × 200 m
 
 #### C · Mittskärm
 
-Först visas 16 bilder från en avkodad film som en animerad bildserie utan videospelare. Sedan provas H.264 i 748 × 840, 576 × 648 och 748 × 480. Appen öppnar filerna med en explicit sökväg, startar spelaren och lämnar bakgrunden genomskinlig under filmtestet. Det gör att ett eventuellt videolager under fönstret får synas. Testa om kartan rör sig i varje del. Ett millisekundvärde visar enbart hur långt spelaren kom. Vid 0 ms står S för Qt-status, P för uppspelningsläge, V för om en videoström hittats och D för om längden är känd. Fel följt av en siffra är spelarens felkod. Pekvärdena gäller appens yta, 748 × 840 och 748 × 480 i den ordningen.
+Först visas 16 bilder från en avkodad film som en animerad bildserie utan videospelare. Sedan provas H.264 i 748 × 840, 576 × 648 och 748 × 480. Appen kontrollerar att filerna finns vid start. PNG OK betyder att Qt laddade bildserien. En separat MediaPlayer provar i tur och ordning fil-URL, absolut sökväg och relativ sökväg, med fördröjd uppspelningsstart. Appen visar koder för varje försök och lämnar bakgrunden genomskinlig under filmtestet. Det gör att ett eventuellt videolager under fönstret får synas. Testa om kartan rör sig i varje del. Ett millisekundvärde visar enbart hur långt spelaren kom. Vid 0 ms står S för Qt-status, P för uppspelningsläge, A för tillgänglighet, U för att en källa registrerats och T för startsteg. T3 anger att uppspelning begärts. Olika filmer och sökvägar testas tillsammans. Ett lyckat försök behöver följas upp för att isolera vilken faktor som gjorde skillnad. Fel följt av en siffra är spelarens felkod. Pekvärdena gäller appens yta, 748 × 840 och 748 × 480 i den ordningen.
 
 #### D · Ljud
 
-En cirka 320 ms lång, mjukt tonad signal skickas bara till Sensus musikkanal efter beviljat ljudfokus. Ingen ändring av volym eller ljudavstängning. Buffert klar betyder att drivrutinen lämnat tillbaka ljuddata. Bara du kan verifiera att tonen hördes. Appen försöker stänga kanalen och släppa ljudet även vid avbrott. Testet sparar det tidigare kartresultatet.
+En kort, mjukt tonad signal på ungefär 60 ms skickas bara till Sensus musikkanal efter beviljat ljudfokus. Sex buffertar på 1 920 byte ersätter den stora bufferten. Vid förberedelsefel 11 görs ett andra försök i 44,1 kHz efter att den första kanalen stängts. B följt av en siffra anger vilken buffert som gav fel. Ingen ändring av volym eller ljudavstängning. Buffert klar betyder att drivrutinen lämnat tillbaka ljuddata. Bara du kan verifiera att tonen hördes. Appen försöker stänga kanalen och släppa ljudet även vid avbrott. Testet sparar det tidigare kartresultatet.
 
 ### Mottagare för helskärm
 
