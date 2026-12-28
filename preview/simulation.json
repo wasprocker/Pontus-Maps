@@ -1,7 +1,7 @@
 {
   "scope": "Packaged ARM binary on simulated IHU 3.0. Simulated Qt, clock and display interfaces. No vehicle.",
-  "version": "0.9.0",
-  "package_sha256": "10e172b2e73e59dde052def2a4d6ab7da5b50b4a7ad1e2f61ec41ea5c1887a7f",
+  "version": "0.10.0",
+  "package_sha256": "a7076295dc992430a75293e5dc9d9c172d3de7cdc268b5b5424283c568d64367",
   "cases": {
     "B_missing": [
       -7,
@@ -636,37 +636,38 @@
       -1,
       -1
     ],
-    "cp_absent": true,
-    "cp_no_api": true,
-    "cp_refused": true,
-    "cp_solo_0x000000CB": true,
-    "cp_conflict": true,
-    "cp_cp_demo": [
-      2,
-      3,
-      1
-    ],
-    "cp_cp_focus": [
-      2,
-      -11,
-      1
-    ],
-    "cp_cp_no_change": [
-      -6,
-      3,
+    "rx_missing": [
+      -1,
       0
     ],
-    "cp_track_album": [
-      2,
-      5,
-      1
+    "rx_failed": [
+      -3,
+      0
     ],
-    "cp_gps_album": [
-      2,
-      -35,
-      1
+    "rx_centre": [
+      22,
+      0
     ],
-    "cp_timeout": true,
+    "rx_map": [
+      22,
+      2
+    ],
+    "rx_pair": [
+      22,
+      2
+    ],
+    "rx_timeout": [
+      21,
+      2
+    ],
+    "rx_revoke": [
+      22,
+      2
+    ],
+    "rx_invalid": [
+      -5,
+      0
+    ],
     "A_no_blue": [
       4,
       1,
@@ -681,7 +682,6 @@
     "sizes_missing_area": [
       -4,
       0
-    ],
-    "cp_solo_0x4F4900B9": true
+    ]
   }
 }

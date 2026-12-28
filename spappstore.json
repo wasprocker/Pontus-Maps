@@ -6,17 +6,27 @@
     {
       "id": "0x000000B8",
       "name": "Pontus Maps",
-      "version": "0.9.0",
-      "versionCode": 900,
-      "summary": "IHU 3.0 parked test. Open installed Mjolnir or Lysview with an optional 30 s album map. No Apple Maps route import.",
+      "version": "0.10.0",
+      "versionCode": 1000,
+      "summary": "IHU 3.0. Independent wired CarPlay receiver test with cluster map via artwork. Experimental, parked only. No sound. Temporary screen images.",
       "author": "wasprocker",
-      "url": "packages/0x000000B8-0.9.0.zip",
-      "size": 880756,
-      "sha256": "10e172b2e73e59dde052def2a4d6ab7da5b50b4a7ad1e2f61ec41ea5c1887a7f",
+      "url": "packages/0x000000B8-0.10.0.zip",
+      "size": 1391929,
+      "sha256": "a7076295dc992430a75293e5dc9d9c172d3de7cdc268b5b5424283c568d64367",
       "ihu": [
         "3.0"
       ],
       "versions": [
+        {
+          "version": "0.9.0",
+          "versionCode": 900,
+          "url": "packages/0x000000B8-0.9.0.zip",
+          "size": 880756,
+          "sha256": "10e172b2e73e59dde052def2a4d6ab7da5b50b4a7ad1e2f61ec41ea5c1887a7f",
+          "ihu": [
+            "3.0"
+          ]
+        },
         {
           "version": "0.8.0",
           "versionCode": 800,
