@@ -6,17 +6,27 @@
     {
       "id": "0x000000B8",
       "name": "Pontus Maps",
-      "version": "0.7.0",
-      "versionCode": 700,
-      "summary": "Parked IHU 3.0. Moving route via album art or turn arrows. GPX replay and GPS test. No factory map activation or CarPlay route import.",
+      "version": "0.8.0",
+      "versionCode": 800,
+      "summary": "Parked IHU 3.0. Close-up, overview and arrows via album art. Pause and seek demo or GPX. No factory map activation or CarPlay route import.",
       "author": "wasprocker",
-      "url": "packages/0x000000B8-0.7.0.zip",
-      "size": 842231,
-      "sha256": "27202d87fd7b05d75b98c0d98985bebb59de748e280c8db0d70c5843bba5b10b",
+      "url": "packages/0x000000B8-0.8.0.zip",
+      "size": 877434,
+      "sha256": "e8d4aba96561af992c6f001f50a556ea895060f8342d5295a5208500e7463c76",
       "ihu": [
         "3.0"
       ],
       "versions": [
+        {
+          "version": "0.7.0",
+          "versionCode": 700,
+          "url": "packages/0x000000B8-0.7.0.zip",
+          "size": 842231,
+          "sha256": "27202d87fd7b05d75b98c0d98985bebb59de748e280c8db0d70c5843bba5b10b",
+          "ihu": [
+            "3.0"
+          ]
+        },
         {
           "version": "0.6.0",
           "versionCode": 600,
