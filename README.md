@@ -1,6 +1,6 @@
 # Pontus Maps
 
-Parkerad prototyp för Sensus IHU 3.0. Appen visar svängpilar, meter till nästa riktningsändring och återstående sträcka i förardisplayens mediaruta. Den använder egna spår. Den tar inte emot en rutt från Apple Kartor eller en CarPlay-session.
+Parkerad prototyp för Sensus IHU 3.0. Appen visar rörlig spårkarta eller svängpilar, meter till nästa riktningsändring och återstående sträcka i förardisplayens mediaruta. Den använder egna spår. Den tar inte emot en rutt från Apple Kartor eller en CarPlay-session.
 
 ## Installera
 
@@ -9,6 +9,16 @@ Lägg till `wasprocker/Pontus-Maps` manuellt i Homebrew under Repositories. Väl
 ## Testa när bilen står parkerad
 
 Det finns ingen automatisk kontroll av hastighet eller växelläge. Avsluta före körning. Avbryt direkt om instrumenten beter sig oväntat.
+
+### Minikarta via albumomslaget i 0.7.0
+
+Välj **Visa nuvarande media** i Sensus. I Pontus Maps väljer du **Minikarta → Visa demo** med bilen parkerad. Du behöver varken telefon eller USB. Demot visar en fiktiv sträcka i 30 sekunder. Jämför bilderna i mediarutan och på mittskärmen. Sensus kan godkänna bilden utan att den syns. Välj **Pilar** om bilden fastnar. Musiken kan pausas. Återställ din vanliga ljudkälla efteråt.
+
+![Fyra bilder från det syntetiska demot](preview/album.png)
+
+Blå markör visar positionen på spåret, grönt visar den återstående vägen, grått den passerade och orange nästa beräknade riktningsändring eller mål. Linjen längst ned visar hur långt spåret har kommit. Bilden roteras efter spårets riktning. Mediarutan har den storlek som Sensus väljer. Appen aktiverar inget navigationspaket.
+
+För **Spela upp** och **Matcha** ritas den egna GPX-linjen på huvudenheten. Appen försöker behålla högst tre tillfälliga PNG-bilder i `\\Temp` med unika namn. De innehåller en del av spårets form utan koordinater. Appen försöker radera dem när visningen avslutas. Vid strömavbrott, krasch eller låst fil kan bilder bli kvar. Välj **Pilar** för att undvika bildfiler från din rutt. Om en bild inte kan sparas eller Sensus nekar den används pilbilder för resten av körningen. GPS-bortfall, vybyte eller förlorat ljudfokus avbryter testet.
 
 ### Kartläge i 0.6.0
 
@@ -39,7 +49,7 @@ Välj **Visa nuvarande media** i förardisplayen. Stäng andra projektionsappar.
 1. **Visa demo** kör en fiktiv sträcka på 540 meter i 30 sekunder. Leta efter högerpil, vänsterpil och mål mellan mätarna. Siffran för skickade bilder visar bara att Sensus godkänt begäran.
 2. **Läs GPS** räknar svar och koordinatpar som inte är helt noll i 15 sekunder. Det visar att data finns, inte att bilen har en giltig position. Ingen mediaruta begärs.
 3. **Spela upp** läser `Pontus.gpx` i roten på ett USB-minne och spelar upp rutten på en minut utan GPS. Appen söker i UH0–UH9, USB0–USB9, övriga UH-volymer och sedan i sin egen data-mapp. Sökvägar och GPS-gränssnitt återstår att bekräfta i bilen.
-4. **Matcha** läser samma fil och begär bilens GPS i högst två minuter. Prova parkerad nära en enkel del av spåret. Två mätningar nära spåret krävs före visning. Appen avslutar vid förlorad matchning, uteblivna uppdateringar eller byte av vy. Den sparar inga rutter eller koordinater på disk och använder inget nätverk.
+4. **Matcha** läser samma fil och begär bilens GPS i högst två minuter. Prova parkerad nära en enkel del av spåret. Två mätningar nära spåret krävs före visning. Appen avslutar vid förlorad matchning, uteblivna uppdateringar eller byte av vy. Appen använder inget nätverk. Se information om tillfälliga bilder ovan.
 
 Använd ett enkelt GPX-spår med en enda trkseg eller en rte, UTF-8, vanliga lat/lon i decimalgrader, högst 512 KiB, 3 000 punkter, 20 m–100 km totalt, högst 2 km mellan punkterna. XML-kommentarer, DTD, CDATA och prefix på GPX-taggar stöds inte. Punkter närmare än en meter filtreras bort. Avstånd och pilar bygger på spårets geometri. Kurvor kan ge falska svängar och vägskäl kan missas. Ingen vägdatabas eller omräkning. GPS-formatet är experimentellt. En unik tolkning inom 30 m från spåret krävs. En gammal position som upprepas kan inte skiljas från en parkerad bil. Använd aldrig för körning.
 

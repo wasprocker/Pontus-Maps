@@ -101,8 +101,8 @@ def publish_folder():
     repo.mkdir(exist_ok=True)
     index=repo/'spappstore.json'
     index.write_text(json.dumps(dict(format=1,name="Pontus Maps",discoverable=False,apps=[])),encoding='utf-8')
-    tool('add',repo,pkg,'--summary','Parked IHU 3.0. Read-only driver display checks, GPX and GPS. No navigation activation or CarPlay route import.')
-    for version in ('0.5.0','0.4.0','0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
+    tool('add',repo,pkg,'--summary','Parked IHU 3.0. Moving route via album art or turn arrows. GPX replay and GPS test. No factory map activation or CarPlay route import.')
+    for version in ('0.6.0','0.5.0','0.4.0','0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
         old=root/'packages'/('0x000000B8-'+version+'.zip')
         if old.exists():
             tool('add',repo,old,'--older','--version',version,'--ihu','3.0')
@@ -118,7 +118,24 @@ if __name__=='__main__':
     assets()
     if '--assets' not in sys.argv:
         subprocess.check_call(['g++','-std=c++17','-Wall','-O2','course_check.cpp','-o',str(work/'course_check')])
-        subprocess.check_call([str(work/'course_check')])
+        subprocess.check_call([str(work/'course_check')],cwd=pkg)
+        # Match the proven RGB album format for the bundled 30 s demo.
+        frames=[]
+        for i in range(28):
+            path=pkg/('route%d.png'%i)
+            with Image.open(path) as src:
+                src.load()
+                assert src.size==(160,160)
+                im=src.convert('RGB')
+            frames.append(im)
+            im.save(path,optimize=True)
+        assert len({im.tobytes() for im in frames})>=24
+        assert frames[0].getpixel((117,23))==(76,248,203)
+        assert frames[8].getpixel((43,23))==(76,248,203)
+        assert frames[-1].getpixel((80,113))==(4,13,26)
+        strip=Image.new('RGB',(4*160,160))
+        for j,i in enumerate([0,5,8,27]): strip.paste(frames[i],(160*j,0))
+        strip.save(work/'album.png')
         from video_test import make_clip
         make_clip(pkg,work)
         compile_tile()

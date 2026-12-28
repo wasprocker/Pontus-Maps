@@ -134,6 +134,40 @@ typedef void *(*Instance)();
 typedef void (*Init)(void *);
 typedef int (*Send)(const void *,const DimText *,const DimText *,const DimText *,const DimText *,const DimText *);
 #include "navigation.h"
+#include "album.h"
+static AlbumMap album;
+static wchar_t albumPaths[3][96];
+static bool clearAlbumSlot(int i) {
+    wchar_t *path=albumPaths[i];
+    if(!path[0]) return true;
+    if(!DeleteFileW(path)) return false;
+    path[0]=0;
+    return true;
+}
+static bool clearAlbum() {
+    bool ok=true;
+    for(int i=0;i<3;i++) if(!clearAlbumSlot(i)) ok=false;
+    memset(&album,0,sizeof album);
+    return ok;
+}
+static bool makeAlbum(char *out,int session,int number,double at) {
+    int index=number%3;
+    if(!clearAlbumSlot(index)) return false;
+    wchar_t *path=albumPaths[index];
+    unsigned n=album.render(course,at);
+    if(!n) return false;
+    wsprintfW(path,L"\\Temp\\PMB8_%d_%d.png",session,number);
+    // Never open an existing file for writing or claim ownership on failure.
+    HANDLE h=CreateFileW(path,GENERIC_WRITE,0,0,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,0);
+    if(h==INVALID_HANDLE_VALUE) { path[0]=0; return false; }
+    DWORD put=0;
+    bool ok=WriteFile(h,album.png,n,&put,0) && put==n;
+    if(!CloseHandle(h) || !ok) { clearAlbumSlot(index); return false; }
+    int k=0;
+    while(path[k]) { out[k]=(char)path[k]; k++; }
+    out[k]=0;
+    return true;
+}
 #include "bench.h"
 class DisplayTest : public QObject {
     QObject *root;
@@ -151,7 +185,33 @@ class DisplayTest : public QObject {
     unsigned navTick,navSeen,navFresh,navFocus,navGood;
     int navFormat;
     double navAt;
-    bool navHasFix;
+    bool navHasFix,withMap;
+    int albumSession;
+    wchar_t packageDir[260];
+    char currentCover[288];
+    int currentFrame;
+    double coverAt;
+    bool chooseCover(unsigned play) {
+        if(mode==12) {
+            unsigned frame=play/1000;
+            if(frame>27) frame=27;
+            wchar_t path[288];
+            if(!packageDir[0]) return false;
+            wsprintfW(path,L"%sroute%d.png",packageDir,frame);
+            if(!ihu_file_exists(path)) return false;
+            int k=0;
+            while(path[k] && path[k]<128) { currentCover[k]=(char)path[k]; k++; }
+            if(path[k]) return false;
+            currentCover[k]=0;
+            currentFrame=(int)frame;
+            return true;
+        }
+        // Keep a still image while parked with a stable fix.
+        if(currentFrame>=0 && Course::mag(coverAt-navAt)<0.5) return true;
+        if(!makeAlbum(currentCover,albumSession,sent,navAt)) return false;
+        coverAt=navAt; currentFrame=sent;
+        return true;
+    }
     // Independent from display tests, audio focus, GNSS and diagnostics.
     int firstSample[CountSettings];
     void readMapStatus(unsigned ms) {
@@ -270,6 +330,11 @@ class DisplayTest : public QObject {
         if(suite.media!=1 && suite.gps!=1) finish(2);
     }
     void startNav() {
+        currentFrame=-1;
+        albumSession=(int)(GetTickCount()&0x7fffffffu);
+        prop("albumSession",albumSession); prop("albumFrame",-1);
+        prop("albumStatus",0); prop("albumSent",0);
+        prop("albumClean",clearAlbum()?1:-1);
         navTick=navSeen=navFresh=navFocus=navGood=0;
         navAt=0; navHasFix=false; navFormat=0;
         prop("navMode",mode); prop("navState",1);
@@ -367,9 +432,26 @@ class DisplayTest : public QObject {
         title[k]=0;
         distanceText(remain,c.left,"Kvar ");
         DimText a=field("Pontus Maps"),b=field(mode==12?"DEMO":mode==13?"GPX / REPLAY":"GPS / TEST");
-        DimText d=field(title),r=field(remain),path=field(files[13+c.icon]);
-        if(focusStatus()!=1) { finish(-11); return; }
-        if(!(send(dim,&a,&b,&r,&d,&path)&255)) { finish(-3); return; }
+        DimText d=field(title),r=field(remain);
+        if(withMap && !chooseCover(play)) { withMap=false; prop("albumStatus",-1); }
+        if(withMap) {
+            DimText path=field(currentCover);
+            if(focusStatus()!=1) { finish(-11); return; }
+            if(send(dim,&a,&b,&r,&d,&path)&255) {
+                prop("albumFrame",currentFrame);
+                prop("albumSent",sent+1);
+                prop("albumStatus",1);
+            } else {
+                withMap=false;
+                prop("albumStatus",-2);
+            }
+        }
+        if(!withMap) {
+            prop("albumFrame",-1);
+            DimText path=field(files[13+c.icon]);
+            if(focusStatus()!=1) { finish(-11); return; }
+            if(!(send(dim,&a,&b,&r,&d,&path)&255)) { finish(-3); return; }
+        }
         prop("navSent",++sent);
         prop("navDistance",c.meters); prop("navLeft",c.left);
         prop("navPercent",c.percent); prop("navIcon",c.icon);
@@ -453,6 +535,10 @@ class DisplayTest : public QObject {
         owns=false;
         if(mode>=12) {
             prop("navIcon",-1);
+            if(mode<=15) {
+                prop("albumFrame",-1);
+                prop("albumClean",clearAlbum()?1:-1);
+            }
             memset(&course,0,sizeof course);
         }
         if(mode>=16) memset(&suite,0,sizeof suite);
@@ -535,6 +621,8 @@ protected:
 public:
     const QMetaObject *metaObject() const override { return qobject_meta_import; }
     DisplayTest(QObject *o,const wchar_t *dir):QObject(0),root(o),dim(0),send(0),timer(0),mode(0),last(0),sent(0),began(0),owns(false),requested(false),audio(0),request(0),release(0) {
+        packageDir[0]=0;
+        if(ihu_wcslen(dir)<250) wsprintfW(packageDir,L"%s",dir);
         wsprintfW(secondPath,L"%sqml\\Second.qml",dir);
         const wchar_t *clips[]={L"screen.mp4",L"small.mp4",L"wide.mp4",L"frames.png"};
         int installed=0;
@@ -562,7 +650,10 @@ public:
     }
     void stop() { if(mode) finish(3); }
     void run(int which) {
-        if(mode || (which!=1 && which!=2 && which!=5 && which!=6 && which!=8 && which!=10 && which!=11 && (which<12 || which>19))) return;
+        if(mode) return;
+        withMap=which>=22 && which<=24;
+        if(withMap) which-=10;
+        if((which!=1 && which!=2 && which!=5 && which!=6 && which!=8 && which!=10 && which!=11 && (which<12 || which>19))) return;
         mode=which; last=0; sent=0;
         prop("activeTest",mode);
         if(mode==19) {
@@ -634,5 +725,6 @@ extern "C" int ihu_main() {
     shell_qml_loaded(shell);
     int rc=QGuiApplication::exec();
     stopTest();
+    clearAlbum();
     return rc;
 }

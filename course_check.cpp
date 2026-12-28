@@ -1,11 +1,22 @@
 #include <cassert>
 #include <cstring>
 #include <cstdio>
-#include "course.h"
+#include "album.h"
+static AlbumMap art;
 static Course c;
 static bool read(const char *doc) { return c.parse(doc,(unsigned)strlen(doc)); }
 int main() {
+    assert(!art.render(c,0));
     c.demo();
+    assert(!art.render(c,-1) && !art.render(c,541));
+    for(int i=0;i<28;i++) {
+        unsigned n=art.render(c,i*20);
+        assert(n>AlbumMap::rawSize && n<=sizeof art.png);
+        char name[64];
+        snprintf(name,sizeof name,"route%d.png",i);
+        FILE *f=fopen(name,"wb");
+        assert(f && fwrite(art.png,1,n,f)==n && !fclose(f));
+    }
     assert(c.cue(0).icon==2 && c.cue(0).meters==160);
     assert(c.cue(160).icon==1 && c.cue(160).meters==140);
     assert(c.cue(301).icon==0 && c.cue(539).icon==3);
@@ -30,5 +41,9 @@ int main() {
     assert(read("<gpx><rte><rtept lat='-60' lon='15'/><rtept lat='-60.001' lon='15'/><rtept lat='-60' lon='15'/></rte></gpx>"));
     assert(c.project(-60,15)<0 && c.cue(0).icon==4);
     assert(!c.parse(track,Course::maxBytes+1));
-    puts("Route checks OK");
+    assert(art.render(c,c.total()/2)>0);
+    c.n=0;
+    for(int i=0;i<51;i++) assert(c.append(65+i*0.017,12));
+    assert(c.prepare() && art.render(c,1200)>0 && art.render(c,c.total())>0);
+    puts("Route and album checks OK");
 }

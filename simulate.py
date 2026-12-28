@@ -2,6 +2,8 @@
 Qt and DIM calls are simulated. No firmware, audio or vehicle is used.
 """
 import ctypes
+import io
+from PIL import Image
 import hashlib
 import json
 from pathlib import Path
@@ -122,7 +124,35 @@ def test(tmp,exe,missing_blue=False):
         p.uc.mem_write(p.arg(1),b'?'*len(trail) if mode=='bad_gpx' else trail)
         p.w32(p.arg(3),len(trail))
         return 1
+    covers={}
+    rendered=[]
+    opened=''
+    def write_cover(p,t):
+        assert p.arg(0)==82 and opened and 25000<p.arg(2)<27000
+        png=bytes(p.uc.mem_read(p.arg(1),p.arg(2)))
+        with Image.open(io.BytesIO(png)) as im:
+            assert im.size==(160,160)
+            im.verify()
+        with Image.open(io.BytesIO(png)) as im:
+            rendered.append(im.convert('RGB').tobytes())
+        covers[opened]=png
+        p.w32(p.arg(3),len(png)-int(mode=='short_album'))
+        return 1
+    def remove_cover(p,t):
+        path=p.wstr(p.arg(0))
+        assert path in covers,path
+        if mode=='busy_album': return 0
+        del covers[path]
+        return 1
     def open_gpx(p,t):
+        nonlocal opened
+        if p.wstr(p.arg(0)).startswith('\\Temp\\PMB8_'):
+            assert p.arg(1)==0x40000000 and p.arg(4)==1
+            if mode=='no_temp': return arm.INVALID
+            opened=p.wstr(p.arg(0))
+            assert opened not in covers and len(covers)<3
+            covers[opened]=b''
+            return 82
         assert p.wstr(p.arg(0)) in (usb,long_usb) and p.arg(1)==0x80000000 and p.arg(4)==3
         return 81
     def resolve(p,t):
@@ -191,6 +221,11 @@ def test(tmp,exe,missing_blue=False):
             return int(mode!='partial_bench' or i!=4)
         if fields[1] in ('DEMO','GPX / REPLAY','GPS / TEST'):
             assert fields[0]=='Pontus Maps' and fields[2].startswith('Kvar ')
+            if fields[4].startswith(APP+'route') or fields[4] in covers:
+                if fields[4] in covers: assert covers[fields[4]]
+                else: assert 0<=int(fields[4][len(APP+'route'):-4])<=27
+                calls.append(fields[4])
+                return int(mode!='reject_album')
             assert fields[4].startswith(APP+'nav') and fields[4].endswith('.png')
             calls.append(int(fields[4][-5]))
             return int(mode!='reject_nav')
@@ -212,10 +247,11 @@ def test(tmp,exe,missing_blue=False):
         calls.append(fields[3])
         return int(mode!='refused' and not (mode=='reject_text' and fields[3]=='A0 / TEXT') and not (mode=='reject_second' and fields[3]=='A2 / ORANGE') and not (mode=='clear_error' and not any(fields)))
     def attributes(p,t):
+        if p.wstr(p.arg(0)).startswith(APP+'route'): return 0x80 if mode!='absent_demo' else arm.INVALID
         if p.wstr(p.arg(0)).startswith(APP+'nav'): return 0x80
         if p.wstr(p.arg(0)).startswith(APP+'dist'): return arm.INVALID if missing_blue else 0x80
         if p.wstr(p.arg(0))==long_usb and mode=='long_usb': return 0x80
-        if p.wstr(p.arg(0))==usb and mode in ('replay','live','full','bad_gpx','oversize','late_fix'): return 0x80
+        if p.wstr(p.arg(0))==usb and mode in ('replay','live','full','bad_gpx','oversize','late_fix','track_album','gps_album','short_album','no_temp','busy_album','swipe_album','lost_album'): return 0x80
         if p.wstr(p.arg(0)) in (APP+'screen.mp4',APP+'small.mp4',APP+'wide.mp4',APP+'frames.png'):
             return arm.INVALID if missing_blue and p.wstr(p.arg(0))==APP+'wide.mp4' else 0x80
         if p.wstr(p.arg(0))==APP+'qml\\Second.qml': return 0x80
@@ -459,7 +495,7 @@ def test(tmp,exe,missing_blue=False):
         results['audio_'+mode]=[val('toneState'),val('toneRate'),val('toneReturn')]
         proc.check_all()
     if not missing_blue:
-        arm.CALLS.update(CreateFileW=open_gpx,GetFileSize=lambda p,t:600000 if mode=='oversize' else len(trail),
+        arm.CALLS.update(CreateFileW=open_gpx,WriteFile=write_cover,DeleteFileW=remove_cover,GetFileSize=lambda p,t:600000 if mode=='oversize' else len(trail),
                          ReadFile=read_gpx,CloseHandle=lambda p,t:1,FindFirstFileW=mount,FindClose=lambda p,t:1,FindNextFileW=lambda p,t:0)
         def fix(a=600000000,b=150000000):
             unit.call(proc,thread,proc.u32(proc.u32(client)+4),client,a,b,0)
@@ -495,6 +531,49 @@ def test(tmp,exe,missing_blue=False):
             assert val('navState')==want and val('navIcon')==-1 and not val('activeTest'),(mode,events,prop)
             results['nav_'+mode]=[want,val('navSent')]
             proc.check_all()
+        for mode,action,status in [('demo_album',22,1),('reject_album',22,-2),('absent_demo',22,-1),
+                                    ('track_album',23,1),('no_temp',23,-1),('short_album',23,-1),
+                                    ('gps_album',24,1),('swipe_album',23,1),('lost_album',23,1),('busy_album',23,1)]:
+            events.clear(); calls.clear(); rendered.clear()
+            assert not covers
+            start(action); advance(180)
+            if action==24:
+                fix(); advance(500); assert not calls and not covers
+                fix(); advance(500)
+            assert events[-1]=='request' and not calls,(mode,prop,events)
+            audio(4,1); advance(250)
+            assert val('albumStatus')==status and val('navSent')==1,(mode,prop,calls)
+            if status<0: assert calls[-1]==2 and val('albumFrame')==-1
+            if mode=='demo_album':
+                assert calls==[APP+'route0.png'] and not covers
+                advance(8200)
+                assert calls[-1]==APP+'route8.png' and val('navIcon')==1,(calls,prop)
+                advance(22200)
+                assert val('navState')==2
+            elif mode=='track_album':
+                for i in range(5): advance(3000)
+                assert len(covers)==3 and len(set(rendered))>=5 and val('albumSent')>=5,(calls,prop)
+                emit('cancelAsked')
+            elif mode=='gps_album':
+                advance(1200)
+                assert len(rendered)==1 and len(covers)==1
+                advance(4000)
+                assert val('navState')==-35 and 'gps_off' in events
+            elif mode=='swipe_album':
+                layout(2); layout(4)
+            elif mode=='lost_album':
+                audio(6,0); advance(200)
+                assert val('navState')==-11 and events[-1]=='stopped' and len(calls)==1
+            else: emit('cancelAsked')
+            assert not val('activeTest') and val('albumFrame')==-1
+            if mode!='lost_album': assert calls[-1]=='' and events[-1]=='release'
+            assert val('albumClean')==(-1 if mode=='busy_album' else 1)
+            assert len(covers)==(1 if mode=='busy_album' else 0)
+            results['cover_'+mode]=[status,val('albumSent'),val('albumClean')]
+            proc.check_all()
+        mode='retry_cleanup'
+        start(15); emit('cancelAsked')
+        assert not covers and val('albumClean')==1
         for mode,action,want in [('full',16,2),('partial_bench',17,2),('long_usb',18,2),('bad_gpx',18,2),
                                   ('oversize',18,2),('no_gps_data',18,2),('zero',18,2),('drop',18,2),
                                   ('ask_fails',16,2),('timeout',16,2),('lost_bench',16,-11),
@@ -579,6 +658,7 @@ if __name__=='__main__':
     assert hashlib.sha256(archive.read_bytes()).hexdigest()==app['sha256']
     with tempfile.TemporaryDirectory() as tmp, ZipFile(archive) as z:
         assert z.testzip() is None
+        for i in range(28): assert z.read('route%d.png'%i)==(BUILD/'pkg'/('route%d.png'%i)).read_bytes()
         for i in range(1,4): assert z.read('dist%d.png'%i)==(BUILD/'pkg'/('dist%d.png'%i)).read_bytes()
         for i in range(5): assert z.read('nav%d.png'%i)==(BUILD/'pkg'/('nav%d.png'%i)).read_bytes()
         for f in (EXE,'blue.png','orange.png','map.png','qml/main.qml','qml/Viewport.js','ManifestFile.ini'):

@@ -157,13 +157,24 @@ for i in [1,2,3,0]:
     assert get('previousRun')==i
 click(150,33)
 assert get('navPage') and not get('benchPage')
+assert get('useAlbum')
+click(670,119)
+assert not get('useAlbum')
+begin(620,360,12)
+assert asked.pop()==12
+click(545,119)
+assert get('useAlbum')
 for y,action in [(360,12),(440,15),(520,13),(600,14)]:
     begin(620,y,action)
-    assert asked.pop()==action
+    assert asked.pop()==(action+10 if action!=15 else 15)
     p('activeTest',action); p('navMode',action)
     if action==12:
         p('navIcon',2); p('navDistance',120); p('navLeft',500); p('navPercent',8)
+        p('albumStatus',1); p('albumFrame',2); p('albumSent',3)
         QTest.qWait(120); snapshot('nav')
+        p('albumFrame',-1); p('albumStatus',-1)
+        QTest.qWait(60); snapshot('album-fallback')
+        p('albumStatus',0); p('albumSent',0)
     click(630,40)
     assert asked.pop()=='stop'
     p('activeTest',0); p('navIcon',-1)

@@ -146,6 +146,12 @@ Item {
         "Märk två avläsningar med Tom och Media för att jämföra dem.":
         viewSamples[0]===viewSamples[1]?"Tom och Media gav samma kod. Vyn kan inte identifieras.":
         "Tom och Media gav olika koder. Det bekräftar bara ett byte av bakgrund."
+    property bool useAlbum: true
+    property int albumStatus: 0
+    property int albumClean: 1
+    property int albumFrame: -1
+    property int albumSession: 0
+    property int albumSent: 0
     property int navMode: 0
     property int navState: 0
     property int navSent: 0
@@ -381,7 +387,7 @@ Item {
             }
             if(mode===7) { startMovie(); return }
             if(mode===1 || mode===6 || mode===10) { area=mode===10; mini=mode===6; seen=0 }
-            testAsked(mode)
+            testAsked(useAlbum && mode>=12 && mode<=14?mode+10:mode)
         }
     }
     function beginTouch(i) {
@@ -465,7 +471,7 @@ Item {
             anchors.fill: parent; visible: !movie
         Image { x: 18; y: 12; width: 58; height: 58; source: "../icon.png" }
         Text { x: 90; y: 11; text: mapPage?"‹   Kartläge":benchPage?"‹   Biltest":navPage?"Pontus Maps":"‹   Till navigation"; color: ink; font.bold: true; font.pixelSize: 26 }
-        Text { x: 90; y: 44; text: "IHU 3.0    /    0.6.0    /    PARKERAT TEST"; color: muted; font.pixelSize: 15 }
+        Text { x: 90; y: 44; text: "IHU 3.0    /    0.7.0    /    PARKERAT TEST"; color: muted; font.pixelSize: 15 }
         MouseArea { x: 0; y: 0; width: 335; height: 80; enabled: ready && !busy && (!navPage || benchPage || mapPage); onClicked: { mapPage=false; navPage=true; benchPage=false } }
         Rectangle {
             visible: ready && navPage && !benchPage && !mapPage && !busy
@@ -585,16 +591,28 @@ Item {
                     Text { anchors.centerIn: parent; text: "Kartläge   ›"; font.bold: true; color: ink; font.pixelSize: 20 }
                     MouseArea { anchors.fill: parent; onClicked: mapPage=true }
                 }
+                Repeater {
+                    model: 2
+                    Rectangle {
+                        visible: !busy; width: 108; height: 50; y: 8; x: parent.width-232+index*112; radius: 9
+                        property bool selected: index===0?useAlbum:!useAlbum
+                        color: selected?accent:"#1a3e55"
+                        Text { anchors.centerIn: parent; text: index?"Pilar":"Minikarta"; font.bold: true; color: parent.selected?"#071820":ink; font.pixelSize: 17 }
+                        MouseArea { anchors.fill: parent; enabled: !busy; onClicked: useAlbum=index===0 }
+                    }
+                }
                 Image { x: busy?12:37; y: busy?19:12; width: busy?170:122; height: width
-                    source: guiding?"../nav"+navIcon+".png":"../icon.png"
+                    cache: false
+                    source: guiding && albumFrame>=0?(navMode===12?"../route"+albumFrame+".png":"file:///Temp/PMB8_"+albumSession+"_"+albumFrame+".png"):
+                            guiding?"../nav"+navIcon+".png":useAlbum?"../route0.png":"../icon.png"
                     opacity: guiding?1:0.76 }
-                Text { x: 202; y: 22; text: navLabel; font.pixelSize: 18; color: accent; font.bold: true }
+                Text { x: 202; y: 22; text: busy?navLabel:"ALBUMOMSLAG"; font.pixelSize: 18; color: accent; font.bold: true }
                 Text { x: 201; y: 59; width: parent.width-215; height: 78; wrapMode: Text.Wrap
-                    text: guiding?distance(navDistance):navState===0?"Vägledning":report(navState)
-                    color: navState<0?amber:ink; font.pixelSize: guiding?52:navState===0?37:26; font.bold: true }
+                    text: guiding?distance(navDistance):navState===0?"Mellan mätarna":report(navState)
+                    color: navState<0?amber:ink; font.pixelSize: guiding?52:navState===0?32:26; font.bold: true }
                 Text { x: 202; y: 139; width: parent.width-215; wrapMode: Text.Wrap
                     text: guiding?["Följ spåret","Vänster","Höger","Mål","Vändning"][navIcon]+"    ·    "+distance(navLeft)+" kvar":
-                          navState===0?report(0):navMode>=14?"GPS-svar "+navCount+"    ·    Med värden "+navGood:navSent+" uppdateringar godkända"
+                          navState===0?report(0):albumStatus<0?"Reservläge med pilar":albumSent>0?albumSent+" kartbilder godkända av Sensus":navMode>=14?"GPS-svar "+navCount+"    ·    Med värden "+navGood:navSent+" uppdateringar godkända"
                     color: guiding?ink:muted; font.pixelSize: guiding?24:19 }
                 Rectangle { x: 20; y: 199; width: parent.width-40; height: 7; radius: 3; color: "#24485e"
                     Rectangle { width: parent.width*navPercent/100; height: 7; radius: 3; color: accent } }
@@ -617,12 +635,15 @@ Item {
                 }
             }
             Text { y: 572; width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 18
-                color: navRelease<0 || navGPSStop<0 || navCleanup<0?amber:accent
+                color: albumClean<0 || albumStatus<0 || navRelease<0 || navGPSStop<0 || navCleanup<0?amber:accent
                 text: navGPSStop<0?"GPS-stopp ej bekräftat. Stäng appen.":navRelease<0 || navCleanup<0?"Kontrollera mediarutan och välj ljudkälla igen.":
-                      navMode===0?"Prova demot först. Ingen telefon behövs.":
+                      albumClean<0?"En tillfällig bild kunde inte raderas. Avsluta appen.":
+                      albumStatus===-1?"Kunde inte skapa kartbild. Visar pilar i stället.":
+                      albumStatus===-2?"Sensus nekade kartbilden. Provar pilar i stället.":
+                      navMode===0?"Grönt visar vägen framåt. Orange markerar nästa sväng eller mål.":
                       (navTotal?distance(navTotal)+"   ·   "+navSent+" skickade   ·   ":"")+(navMode>=14?"GPS-svar "+navCount+"   ·   Med värden "+navGood:navRelease===1?"Ljudkälla släppt":"Uppspelning utan GPS") }
             Text { y: 608; width: parent.width; wrapMode: Text.Wrap; color: muted; font.pixelSize: 17
-                text: "Endast parkerat. Musik kan pausas. Pilarna följer spårets form. Ingen koppling till Apple Kartor." }
+                text: "Endast parkerat. Musik kan pausas. Spåret saknar vägnamn. Ingen koppling till Apple Kartor." }
         }
         Item {
             visible: ready && mapPage
@@ -742,11 +763,12 @@ Item {
                 Text { text: ["","A    Egen mediakälla","B    Förardisplay","C    Pektest","B   Mätning   /   A   Format   /   C   Video och tryck","B    Separat testbild","A    Åtta kartbilder","C    Lokal H.264-video","D    Testton","","A    Tre bildformat","B    Läs instrumenttyp och vy","Demo    /    30 sekunder","GPX    /    Uppspelning","GPX    /    Bilens GPS","Bilens GPS    /    15 sekunder","Biltest    /    ca 35 sekunder","Bildserien    /    ca 35 sekunder","GPS och rutt    /    20 sekunder","Kartläge    /    Endast läsning"][confirm]
                     color: accent; font.pixelSize: 20; font.bold: true }
                 Text { width: parent.width; height: 133; color: muted; font.pixelSize: 20; wrapMode: Text.Wrap
-                    text: (confirm===19?"Läser lokala värden två gånger. Inga inställningar ändras. Ingen GPS eller ljudkälla används. ":"")+
+                    text: (useAlbum && (confirm===13 || confirm===14)?"Tillfälliga spårbilder raderas vid stopp om möjligt. ":"")+
+                        (confirm===19?"Läser lokala värden två gånger. Inga inställningar ändras. Ingen GPS eller ljudkälla används. ":"")+
                         (confirm===16 || confirm===17?"20 teststeg i mediarutan. Musik kan pausas. Titta mellan mätarna. ":"")+
                         (confirm===16 || confirm===18?"GPS och eventuell Pontus.gpx läses lokalt. ":"")+
-                        (confirm===12?"Fiktiv rutt utan GPS. ":confirm===13?"Spelar upp Pontus.gpx från USB utan GPS. ":confirm===14?"Använder bilens GPS och Pontus.gpx lokalt i högst två minuter. Bara för test. ":confirm===15?"Räknar GPS-svar lokalt utan att spara positionen. ":"")+
-                        (confirm>=12 && confirm<=14?"Titta mellan mätarna. Musiken kan pausas. Avsluta före körning. ":"")+
+                        (confirm===12?"Fiktiv rutt utan GPS. ":confirm===13?"Spelar upp Pontus.gpx från USB utan GPS. ":confirm===14?"Bilens GPS och Pontus.gpx i högst två minuter. ":confirm===15?"Räknar GPS-svar lokalt utan att spara positionen. ":"")+
+                        (confirm>=12 && confirm<=14?"Musiken kan pausas. Avsluta före körning. ":"")+
                         (confirm===2 || confirm===4?"B öppnar och mäter den andra bildytan. ":"")+
                         (confirm===1?"A kan pausa ljudet. Titta mellan mätarna efter text och två omslag. ":"")+
                         (confirm===11?"Experiment för IHU 3.0. Läser två värden för instrumenttyp och vald bakgrund. Ändrar inga inställningar. ":"")+
