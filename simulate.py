@@ -39,16 +39,38 @@ def test(tmp,exe):
         if name=='\\windows\\qtvictoriaif.dll': return 101
         if name=='\\windows\\graphicslib.dll': return 0 if mode=='missing' else 102
         return original(p,t)
+    ctor,dtor,opening,width,height,_,_,_,resource,register,ask,release=["??0NPrimarySurface@@QAA@XZ","??1NPrimarySurface@@UAA@XZ","?Open@NPrimarySurface@@QAAHHH@Z","?GetWidth@NSurface@@QAAHXZ","?GetHeight@NSurface@@QAAHXZ","?GetInstance@QVICIFBuiltInDIM@@SAPAV1@XZ","?Initialize@QVICIFBuiltInDIM@@QAAXXZ","?RequestSetNowPlayingInfo@QVICIFBuiltInDIM@@QBA_NUQVICIF_Common_String@@0000@Z","?GetInstance@QVICIFResourceStat@@SAPAV1@XZ","?SetOnEventCallback@QVICIFResourceStat@@QAA_NPAVAbstractQVICIFResourceStatCallBack@@@Z","?RequestAudioOutputEntertainment@QVICIFResourceStat@@QBA_NXZ","?ReportStoppedOutEntertainment@QVICIFResourceStat@@QBA_NXZ"]
+    events=[]
+    listener=0
     def resolve(p,t):
         name=p.wstr(p.arg(1))
         if p.arg(0)==101:
-            assert name in (DIM,INIT,SET)
+            assert name in (DIM,INIT,SET,resource,register,ask,release)
+            if mode=='no_audio' and name==release: return 0
             return 0 if mode=='missing' else p.stub(name)
         if p.arg(0)==102:
-            assert name.startswith(('?Open@','?GetWidth@','?GetHeight@','?Show@','?Flip@','?WaitForFlipDone@'))
-            if mode=='partial' and name.startswith('?Show@'): return 0
-            return p.stub('must_not_call_graphics')
+            assert name in (ctor,dtor,opening,width,height),name
+            if mode=='partial' and name==dtor: return 0
+            return p.stub(name)
         return arm.late_function(p,t)
+    def listen(p,t):
+        nonlocal listener
+        listener=p.arg(1)
+        assert p.arg(0)==0x70221000
+        return int(mode!='no_listener')
+    def record(name,value):
+        def fn(p,t):
+            events.append(name)
+            if name in ('request','release'): assert p.arg(0)==0x70221000
+            if name=='open': assert (p.arg(1),p.arg(2))==(1,1)
+            return value() if callable(value) else value
+        return fn
+    arm.CALLS.update({ctor:record('make',0), dtor:record('end',0),
+        opening:record('open',lambda:int(mode!='denied')),
+        width:record('width',lambda:800 if mode=='other' else 640),height:record('height',480),
+        resource:lambda p,t:0x70221000,register:listen,
+        ask:record('request',lambda:int(mode!='ask_fails')),
+        release:record('release',lambda:int(mode!='release_fails'))})
     def submit(p,t):
         assert p.arg(0)==0x70220000
         fields=[]
@@ -100,43 +122,65 @@ def test(tmp,exe):
     start(0); start(9)
     assert not calls and not val('activeTest')
     results={}
-    for mode in ('missing','refused','normal','reject_second','clear_error','stop','hide'):
-        calls.clear()
-        start(1)
-        if mode in ('missing','refused'):
-            assert val('resultA')==(-2 if mode=='missing' else -3)
-            assert len(calls)==int(mode=='refused')
-        else:
-            assert val('accepted')==1 and val('activeTest')==1
-            start(2)
-            assert val('activeTest')==1 and len(calls)==1
-            if mode=='stop': emit('cancelAsked')
-            elif mode=='hide': layout(2)
-            else:
-                advance(4100)
-                assert val('accepted')==(1 if mode=='reject_second' else 2)
-                advance(4100)
-            assert val('resultA')==(-3 if mode=='reject_second' else 3 if mode in ('stop','hide') else 2)
-            assert calls==[APP+'blue.png']+([] if mode in ('stop','hide') else [APP+'orange.png'])+[''],calls
-            assert val('cleanup')==(-1 if mode=='clear_error' else 1)
-            if mode=='hide': layout(4)
-        assert not val('activeTest')
-        results['A_'+mode]=[val('resultA'),val('accepted'),val('cleanup')]
-        proc.check_all()
-    # A successfully loaded DLL stays resident for this process. Exercise
-    # the missing DLL before a successful load, then vary its exports.
-    for mode,mask in [('missing',-1),('normal',63),('partial',55),('stop',63),('hide',63)]:
-        calls.clear()
+    def audio(slot,yes):
+        assert listener
+        addr=proc.u32(proc.u32(listener)+4*slot)
+        unit.call(proc,thread,addr,listener,yes)
+        unit.run(2,until=lambda:thread.inside=='exec')
+    for mode,expected in [('missing',-7),('partial',-7),('denied',-8),('other',-9),('normal',2),('stop',3),('hide',3)]:
+        events.clear()
         start(2)
-        assert val('activeTest')==2 and val('graphics')==mask,(mode,val('activeTest'),val('graphics'))
-        advance(1600)
-        assert 0<val('frame')<80
         if mode=='stop': emit('cancelAsked')
         elif mode=='hide': layout(2)
-        else: advance(6600)
+        else: advance(500)
         assert not val('activeTest') and not calls
-        assert val('resultB')==(3 if mode in ('stop','hide') else 2)
-        results['B_'+mode]=[val('resultB'),mask]
+        dims=[val('pixelW'),val('pixelH')]
+        assert val('resultB')==expected,(mode,val('resultB'),events)
+        assert dims==([640,480] if expected==2 else [800,480] if expected==-9 else [0,0]),dims
+        assert events==(['make','open','width','height','end'] if expected in (2,-9) else
+                        ['make','open','end'] if expected==-8 else []),events
+        results['B_'+mode]=[expected,*dims]
+        if mode=='hide': layout(4)
+        proc.check_all()
+    for mode,expected in [('missing',-2),('no_audio',-2),('no_listener',-2),('ask_fails',-5),
+                          ('timeout',-6),('denied',-5),('early_stop',3),('refused',-3),
+                          ('normal',2),('reject_second',-3),('clear_error',2),('stop',3),
+                          ('hide',3),('lost',-11),('release_fails',2)]:
+        events.clear()
+        calls.clear()
+        start(1)
+        assert not calls and not val('granted'),mode
+        if expected!=-2 and mode!='ask_fails':
+            assert events==['request']
+            start(2)
+            assert val('activeTest')==1 and not calls
+            if mode=='timeout': advance(1800)
+            elif mode=='early_stop': emit('cancelAsked')
+            elif mode=='denied':
+                audio(4,0)
+                advance(250)
+            else:
+                audio(4,1)
+                advance(200)
+                assert val('granted')==1 and calls==[APP+'blue.png'],(mode,prop,calls)
+                if mode=='stop': emit('cancelAsked')
+                elif mode=='hide': layout(2)
+                elif mode=='lost':
+                    audio(6,0)
+                    advance(500)
+                elif mode!='refused':
+                    advance(4100)
+                    advance(4100)
+                if mode not in ('refused','lost'):
+                    assert calls==[APP+'blue.png']+([] if mode in ('stop','hide') else [APP+'orange.png'])+[''],calls
+                    assert val('cleanup')==(-1 if mode=='clear_error' else 1)
+                else: assert len(calls)==1
+                if mode=='hide': layout(4)
+        if expected in (-2,-5,-6) or mode=='early_stop': assert not calls
+        assert events==([] if expected==-2 else ['request','release']),events
+        assert val('returned')==(0 if expected==-2 else -1 if mode=='release_fails' else 1)
+        assert not val('activeTest') and val('resultA')==expected,(mode,prop)
+        results['A_'+mode]=[expected,val('granted'),val('accepted'),val('cleanup'),val('returned')]
         proc.check_all()
     return results
 

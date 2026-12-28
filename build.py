@@ -57,7 +57,7 @@ def assets():
     from artwork import render
     render(pkg)
     meta=dict(version=cfg['VersionName'],ihu=['3.0'],author='wasprocker',
-              summary='Parked display test. Test artwork and local map preview only.')
+              summary='Parked display test. Secondary surface size and audio focus.')
     (pkg/'store.json').write_text(json.dumps(meta),encoding='utf-8')
 
 def compile_tile():
@@ -91,7 +91,10 @@ def publish_folder():
     repo.mkdir(exist_ok=True)
     index=repo/'spappstore.json'
     index.write_text(json.dumps(dict(format=1,name="Pontus Maps",discoverable=False,apps=[])),encoding='utf-8')
-    tool('add',repo,pkg,'--summary','IHU 3.0 display experiment. Now Playing artwork test and local map preview. Parked use only. No live navigation.')
+    tool('add',repo,pkg,'--summary','IHU 3.0 parked test. Measures the second display surface and requests media focus for artwork. No live navigation.')
+    old=root/'packages'/'0x000000B8-0.1.0.zip'
+    if old.exists():
+        tool('add',repo,old,'--older','--version','0.1.0','--ihu','3.0')
     tool('check',repo,'--offline')
     data=json.loads(index.read_text(encoding='utf-8'))
     assert data['discoverable'] is False and data['apps'][0]['ihu']==['3.0']

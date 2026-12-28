@@ -15,9 +15,12 @@ Item {
     property int resultB: 0
     property int accepted: 0
     property int cleanup: 0
-    property int graphics: -2
+    property int pixelW: 0
+    property int pixelH: 0
+    property int granted: 0
+    property int returned: 0
     property int frame: 0
-    property int choice: 1
+    property int choice: 2
     property int seen: 0
     property bool confirm: false
     property bool running: activeTest!==0
@@ -45,11 +48,14 @@ Item {
         if(code===1) return "Pågår"
         if(code===2) return "Klart"
         if(code===3) return "Avbrutet"
-        return ["","Timerfel","Mediegränssnitt saknas","Nekat","Bild saknas"][-code] || "Fel"
+        return ["","Timerfel","Medie-API saknas","Bilddata nekad","Bild saknas","Ljudkälla nekad",
+                "Inget ljudbesked","Grafik-API saknas","Ytan nekad","Annan storlek","Avvikande API","Ljudkälla förlorad"][-code] || "Fel"
     }
-    property string reportA: "A    "+phaseText(resultA)+(resultA!==0?"    ·    "+accepted+"/2 godkända":"")+
-                             (cleanup<0?"    ·    Rensning misslyckades":"")
-    property string reportB: "B    "+phaseText(resultB)+(graphics===-2?"":graphics===-1?"    ·    Grafikbibliotek saknas":"    ·    Grafikmask "+graphics+"/63")
+    property string reportA: "A    "+(activeTest===1 && !granted?"Inväntar ljudkälla":phaseText(resultA))+
+                             (granted?"   ·   Ljud beviljat   ·   "+accepted+"/2 skickade":"")+
+                             (returned<0?"   ·   Kontrollera ljud":cleanup<0?"   ·   Rensa media":"")
+    property string dims: pixelW>0 && pixelH>0?pixelW+" × "+pixelH:""
+    property string reportB: "B    "+(resultB===2?"Ytan öppnades":phaseText(resultB))+(dims?"   ·   "+dims:"")
     Rectangle {
         id: panel
         x: safeX; y: safeY+above
@@ -59,7 +65,7 @@ Item {
         property bool small: height<580
         Image { x: 20; y: 12; width: 55; height: 55; source: "../icon.png" }
         Text { x: 88; y: 11; text: "Pontus Maps"; color: ink; font.bold: true; font.pixelSize: 26 }
-        Text { x: 88; y: 44; text: "IHU 3.0    /    0.1.0    /    PARKERAT TEST"; color: muted; font.pixelSize: 15 }
+        Text { x: 88; y: 44; text: "IHU 3.0    /    0.1.1    /    PARKERAT TEST"; color: muted; font.pixelSize: 15 }
         Rectangle {
             visible: layoutState===3; x: panel.width-335; y: 12; width: 138; height: 56; radius: 9; color: "#1d384b"
             Text { anchors.centerIn: parent; text: "Helskärm"; font.pixelSize: 19; color: ink }
@@ -69,7 +75,7 @@ Item {
             x: panel.width-186; y: 12; width: 166; height: 56; radius: 9
             color: running?amber:ready?accent:muted
             Text { anchors.centerIn: parent; font.pixelSize: 21; font.bold: true; color: "#071820"
-                text: running?"Stoppa  "+(8-Math.floor(frame/10))+" s":ready?(choice===1?"Kör A":"Kör B"):"Väntar" }
+                text: running?(activeTest===1 && granted?"Stoppa  "+(8-Math.floor(frame/10))+" s":"Stoppa"):ready?(choice===1?"Kör A":"Kör B"):"Väntar" }
             MouseArea { anchors.fill: parent; enabled: ready || running
                 onClicked: { if(running) unit.cancelAsked(); else confirm=true } }
         }
@@ -80,7 +86,7 @@ Item {
                 Rectangle {
                     width: (panel.width-50)/2; height: 56; radius: 8
                     color: choice===index+1?"#1b4750":"#142635"
-                    Text { anchors.centerIn: parent; text: index?"B    Kartvy":"A    Albumomslag"
+                    Text { anchors.centerIn: parent; text: index?"B    Andra bildytan":"A    Egen mediakälla"
                         color: choice===index+1?accent:muted; font.pixelSize: 21; font.bold: true }
                     MouseArea { anchors.fill: parent; enabled: !running; onClicked: choice=index+1 }
                 }
@@ -92,19 +98,17 @@ Item {
             color: "#122433"; radius: 12
             Item {
                 id: scene
-                width: stage.height*4/3; height: stage.height; clip: true
+                width: stage.height; height: stage.height
                 visible: choice===2
-                Image { anchors.fill: parent; source: "../map.png"; smooth: true }
                 Rectangle {
-                    property real p: activeTest===2?frame/20:0
-                    x: (p<1?180:p<2?180+150*(p-1):p<3?330:330+166*(p-3))*scene.width/640-width/2
-                    y: (p<1?433-138*p:p<2?295:p<3?295-182*(p-2):113)*scene.height/480-height/2
-                    width: scene.height/12; height: width; radius: width/2; color: "#2786f5"
-                    border.color: "white"; border.width: 3
-                }
-                Rectangle {
-                    x: 9; y: 9; width: 105; height: 29; color: "#081521"; radius: 5
-                    Text { anchors.centerIn: parent; color: amber; font.pixelSize: 15; font.bold: true; text: "SIMULERING" }
+                    anchors.centerIn: parent; width: stage.height-26; height: width*0.75
+                    radius: 8; color: "#09141f"
+                    border.color: resultB<0?amber:accent; border.width: 2
+                    Text { anchors.centerIn: parent; color: parent.border.color; font.bold: true
+                        font.pixelSize: panel.small?15:31
+                        text: dims || (resultB<0?"Ingen storlek":activeTest===2?"Läser…":"– × –") }
+                    Text { visible: !panel.small; anchors.horizontalCenter: parent.horizontalCenter
+                        y: parent.height-45; color: muted; font.pixelSize: 16; text: "BILDYTA 2   /   PIXLAR" }
                 }
             }
             Item {
@@ -116,12 +120,12 @@ Item {
             Column {
                 x: (choice===1?art.width:scene.width)+12; y: panel.small?12:25
                 width: parent.width-x-12; spacing: panel.small?6:15
-                Text { color: accent; font.pixelSize: 16; font.bold: true; text: choice===1?"FÖRARDISPLAY":"MITTSKÄRM" }
+                Text { color: accent; font.pixelSize: 16; font.bold: true; text: choice===1?"NU SPELAS":"BILDYTA 2" }
                 Text { color: ink; font.pixelSize: panel.small?21:24; font.bold: true; text: choice===1?"Nu spelas":"640 × 480" }
                 Text { width: parent.width; color: ink; font.pixelSize: panel.small?17:19; wrapMode: Text.Wrap
-                    text: choice===1?"Titta mellan mätarna. Visas först blå 1 och sedan orange 2? Kontrollera även texten A1 och A2.":"Testar grafikstöd och visar en fiktiv rutt här. Ingen bild skickas till förardisplayen." }
+                    text: choice===1?"När ljudet beviljats, titta mellan mätarna efter A1 och A2, blå 1 och orange 2.":"Testet öppnar den andra bildytan, läser storleken och stänger den. Ingen karta visas." }
                 Text { visible: !panel.small; width: parent.width; color: muted; font.pixelSize: 17; wrapMode: Text.Wrap
-                    text: choice===1?"Sensus kan godkänna båda bilderna utan att visa dem. Ljudkällan kan påverka resultatet.":"Grafikmask 63 anger att alla sex funktionerna finns. Det bekräftar inte bildstöd." }
+                    text: choice===1?"Ljudet kan pausas. Välj din vanliga källa igen efteråt. Att en bild skickats betyder inte att den syntes.":"640 × 480 är den förväntade storleken. Även om den stämmer kan bilen välja att dölja ytan utan Navigation+." }
             }
         }
         Column {
@@ -151,7 +155,7 @@ Item {
                 width: parent.width-84; anchors.centerIn: parent; spacing: 20
                 Text { font.pixelSize: 30; font.bold: true; color: ink; text: "Står bilen parkerad?" }
                 Text { width: parent.width; font.pixelSize: 21; color: muted; wrapMode: Text.Wrap
-                    text: choice===1?"Två testbilder skickas till Nu spelas under åtta sekunder. De kan ersätta låtinformationen tillfälligt. Ingen rörelsekontroll.":"Karttestet pågår i åtta sekunder på mittskärmen. Det kontrollerar grafikfunktioner utan att skriva i instrumentpanelens bildminne." }
+                    text: choice===1?"Appen ber om ljudkällan och skickar testdata i åtta sekunder om den beviljas. Musiken kan pausas. Ingen rörelsekontroll.":"Appen försöker öppna och mäta den andra bildytan. Ingen bild ritas. Kör bara stillastående. Avbryt vid oväntad visning." }
                 Row {
                     spacing: 16
                     Repeater {

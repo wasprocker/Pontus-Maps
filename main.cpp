@@ -11,8 +11,63 @@ static QString qs(const wchar_t *s) {
 }
 
 
-// Two independent trials. No socket, vehicle command, display buffer access
-// or hardware register access. Calls to the optional media interface only in A.
+// These optional interfaces are resolved only for the selected parked test.
+// The secondary surface is opened for a size query only. No drawing or mapping.
+typedef void (*Lifetime)(void *);
+typedef int (*Query)(void *);
+typedef int (*Acquire)(void *,int,int);
+struct PreviewSurface {
+    unsigned char storage[4096];
+    unsigned fence;
+};
+static PreviewSurface secondary __attribute__((aligned(64)));
+static bool surfaceDisabled;
+static int querySecondary(int &w,int &h) {
+    if(surfaceDisabled) return -10;
+    static HANDLE g=0;
+    if(!g) g=LoadLibraryW(L"\\Windows\\GraphicsLib.dll");
+    if(!g) return -7;
+    Lifetime construct=(Lifetime)GetProcAddressW(g,L"??0NPrimarySurface@@QAA@XZ");
+    Lifetime destroy=(Lifetime)GetProcAddressW(g,L"??1NPrimarySurface@@UAA@XZ");
+    Acquire acquire=(Acquire)GetProcAddressW(g,L"?Open@NPrimarySurface@@QAAHHH@Z");
+    Query width=(Query)GetProcAddressW(g,L"?GetWidth@NSurface@@QAAHXZ");
+    Query height=(Query)GetProcAddressW(g,L"?GetHeight@NSurface@@QAAHXZ");
+    if(!construct || !destroy || !acquire || !width || !height) return -7;
+    const unsigned edge=0x18750187;
+    secondary.fence=edge;
+    volatile unsigned char *ptr=secondary.storage;
+    for(unsigned i=0;i<sizeof secondary.storage;i++) ptr[i]=0;
+    construct(secondary.storage);
+    if(secondary.fence!=edge) { surfaceDisabled=true; return -10; }
+    int ok=acquire(secondary.storage,1,1);
+    if(secondary.fence!=edge) { surfaceDisabled=true; return -10; }
+    if(ok==1) {
+        w=width(secondary.storage);
+        h=height(secondary.storage);
+    }
+    destroy(secondary.storage);
+    if(secondary.fence!=edge) { surfaceDisabled=true; return -10; }
+    if(ok!=1) return -8;
+    return w==640 && h==480 ? 2 : -9;
+}
+
+// The callback may run outside the UI thread. Keep it alive until process exit.
+// Never manipulate QML, call the media API or start a test from a callback.
+typedef void (*Notify)(void *,int);
+typedef int (*Subscribe)(void *,const Notify *const *);
+static int focus;
+static void ignoreEvent(void *,int) {}
+static void focusUpdate(void *,int granted) {
+    __atomic_store_n(&focus,(granted&255)==1?1:-1,__ATOMIC_RELEASE);
+}
+static void focusEnd(void *,int) { focusUpdate(0,0); }
+static const Notify handlers[14]={
+    ignoreEvent,ignoreEvent,ignoreEvent,ignoreEvent,focusUpdate,focusEnd,focusUpdate,
+    ignoreEvent,ignoreEvent,ignoreEvent,ignoreEvent,ignoreEvent,ignoreEvent,ignoreEvent
+};
+static const Notify *const events=handlers;
+static int focusStatus() { return __atomic_load_n(&focus,__ATOMIC_ACQUIRE); }
+
 struct DimText { const char *s; unsigned bytes; };
 static DimText field(const char *s) {
     DimText t={s,*s?(unsigned)strlen(s)+1:0};
@@ -28,10 +83,13 @@ class DisplayTest : public QObject {
     int timer,mode,last;
     unsigned began;
     bool owns;
+    bool requested;
+    void *audio;
+    Query request,release;
     char files[2][260];
     void prop(const char *key,int n) { root->setProperty(key,QVariant(n)); }
     bool openMedia() {
-        if(dim) return true;
+        if(dim && audio) return true;
         static HANDLE lib=0;
         if(!lib) lib=LoadLibraryW(L"\\Windows\\QtVictoriaIF.dll");
         if(!lib) return false;
@@ -39,9 +97,15 @@ class DisplayTest : public QObject {
         Init init=(Init)GetProcAddressW(lib,L"?Initialize@QVICIFBuiltInDIM@@QAAXXZ");
         send=(Send)GetProcAddressW(lib,L"?RequestSetNowPlayingInfo@QVICIFBuiltInDIM@@QBA_NUQVICIF_Common_String@@0000@Z");
         if(!get || !init || !send) return false;
-        dim=get();
-        if(!dim) return false;
-        init(dim);
+        Instance stat=(Instance)GetProcAddressW(lib,L"?GetInstance@QVICIFResourceStat@@SAPAV1@XZ");
+        Subscribe subscribe=(Subscribe)GetProcAddressW(lib,L"?SetOnEventCallback@QVICIFResourceStat@@QAA_NPAVAbstractQVICIFResourceStatCallBack@@@Z");
+        request=(Query)GetProcAddressW(lib,L"?RequestAudioOutputEntertainment@QVICIFResourceStat@@QBA_NXZ");
+        release=(Query)GetProcAddressW(lib,L"?ReportStoppedOutEntertainment@QVICIFResourceStat@@QBA_NXZ");
+        if(!stat || !subscribe || !request || !release) return false;
+        if(!dim) { dim=get(); if(!dim) return false; init(dim); }
+        void *r=stat();
+        if(!r || !(subscribe(r,&events)&255)) return false;
+        audio=r;
         return true;
     }
     bool post(int id) {
@@ -51,25 +115,17 @@ class DisplayTest : public QObject {
         DimText path=field(clear?"":files[id]);
         return (send(dim,&a,&b,&c,&d,&path)&0xff)!=0;
     }
-    void inspectMap() {
-        // Only check the presence of the rendering interface. Never call it.
-        static HANDLE lib=0;
-        if(!lib) lib=LoadLibraryW(L"\\Windows\\GraphicsLib.dll");
-        static const wchar_t *const names[]={
-            L"?Open@NPrimarySurface@@QAAHHH@Z",L"?GetWidth@NSurface@@QAAHXZ",
-            L"?GetHeight@NSurface@@QAAHXZ",L"?Show@NPrimarySurface@@QAAXH@Z",
-            L"?Flip@NPrimarySurface@@QAAXHH@Z",L"?WaitForFlipDone@NPrimarySurface@@QAAXXZ"
-        };
-        int bits=0;
-        if(lib) for(unsigned i=0;i<6;i++) if(GetProcAddressW(lib,names[i])) bits|=1<<i;
-        prop("graphics",lib?bits:-1);
-    }
     void finish(int state) {
-        if(timer) killTimer(timer);
+        int oldTimer=timer;
         timer=0;
+        if(oldTimer) killTimer(oldTimer);
         if(owns) {
             owns=false;
-            prop("cleanup",post(-1)?1:-1);
+            if(focusStatus()==1) prop("cleanup",post(-1)?1:-1);
+        }
+        if(requested) {
+            requested=false;
+            prop("returned",(release(audio)&255)?1:-1);
         }
         prop(mode==1?"resultA":"resultB",state);
         mode=0;
@@ -79,6 +135,27 @@ protected:
     void timerEvent(QTimerEvent *) override {
         if(!timer) return;
         unsigned elapsed=GetTickCount()-began;
+        if(mode==2) {
+            int w=0,h=0;
+            int state=querySecondary(w,h);
+            if(w>0 && w<=8192 && h>0 && h<=8192) {
+                prop("pixelW",w); prop("pixelH",h);
+            }
+            finish(state);
+            return;
+        }
+        int owner=focusStatus();
+        if(!owns) {
+            if(owner<0 || elapsed>=1500) { finish(owner<0?-5:-6); return; }
+            if(owner==0) return;
+            prop("granted",1);
+            if(!post(0)) { finish(-3); return; }
+            owns=true;
+            prop("accepted",1);
+            began=GetTickCount();
+            return;
+        }
+        if(owner!=1) { finish(-11); return; }
         if(elapsed>=8000) { finish(2); return; }
         if(mode==1 && elapsed>=4000 && last==0) {
             last=1;
@@ -89,7 +166,7 @@ protected:
     }
 public:
     const QMetaObject *metaObject() const override { return qobject_meta_import; }
-    DisplayTest(QObject *o,const wchar_t *dir):QObject(0),root(o),dim(0),send(0),timer(0),mode(0),last(0),began(0),owns(false) {
+    DisplayTest(QObject *o,const wchar_t *dir):QObject(0),root(o),dim(0),send(0),timer(0),mode(0),last(0),began(0),owns(false),requested(false),audio(0),request(0),release(0) {
         for(int i=0;i<2;i++) {
             files[i][0]=0;
             if(ihu_wcslen(dir)>240) continue;
@@ -109,17 +186,17 @@ public:
         prop("frame",0); prop("activeTest",mode);
         prop(mode==1?"resultA":"resultB",1);
         if(mode==1) {
-            prop("accepted",0); prop("cleanup",0);
+            prop("accepted",0); prop("cleanup",0); prop("returned",0); prop("granted",0);
             if(!files[0][0] || !files[1][0]) { finish(-4); return; }
             if(!openMedia()) { finish(-2); return; }
-        } else inspectMap();
+        } else { prop("pixelW",0); prop("pixelH",0); }
         began=GetTickCount();
         timer=startTimer(100,Qt::CoarseTimer);
         if(!timer) { finish(-1); return; }
         if(mode==1) {
-            if(!post(0)) { finish(-3); return; }
-            owns=true;
-            prop("accepted",1);
+            __atomic_store_n(&focus,0,__ATOMIC_RELEASE);
+            requested=true;
+            if(!(request(audio)&255)) { finish(-5); return; }
         }
     }
 };
