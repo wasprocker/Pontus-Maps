@@ -257,7 +257,7 @@ class DisplayTest : public QObject {
         }
         if(mode!=15) {
             prop("navTotal",(int)(course.total()+.5));
-            for(int i=13;i<21;i++) if(!files[i][0]) { finish(-4); return; }
+            for(int i=13;i<18;i++) if(!files[i][0]) { finish(-4); return; }
             if(!openMedia()) { finish(-2); return; }
         }
         if(mode>=14) {
@@ -510,7 +510,8 @@ public:
         const wchar_t *names[]={L"blue.png",L"orange.png",L"step1.png",L"step2.png",L"step3.png",L"step4.png",
                                 L"step5.png",L"step6.png",L"step7.png",L"step8.png",L"area1.png",L"area2.png",L"area3.png",
                                 L"nav0.png",L"nav1.png",L"nav2.png",L"nav3.png",L"nav4.png",L"dist1.png",L"dist2.png",L"dist3.png"};
-        for(int i=0;i<18;i++) {
+        static_assert(sizeof names/sizeof names[0]==sizeof files/sizeof files[0],"Image file table mismatch");
+        for(unsigned i=0;i<sizeof names/sizeof names[0];i++) {
             files[i][0]=0;
             if(ihu_wcslen(dir)>240) continue;
             wchar_t path[260];
