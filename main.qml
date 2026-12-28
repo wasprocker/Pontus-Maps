@@ -102,6 +102,50 @@ Item {
     }
     function cycleReports() { previousRun=previousRun>=past.length?0:previousRun+1 }
     property bool navPage: true
+    property bool mapPage: false
+    property int mapRead: 0
+    property int mapKind: -1
+    property int mapView: -1
+    property int mapLevel: -1
+    property int mapNav: -1
+    property var priorMap: []
+    property var stableMap: []
+    property var viewSamples: [-1,-1,-1]
+    property int mapVisit: -1
+    property int mapSelection: -1
+    property int mapCount: 0
+    property bool currentMap: mapRead===2 && mapVisit===leaves
+    onMapReadChanged: {
+        mapSelection=-1
+        if(mapRead===2) {
+            priorMap=stableMap
+            stableMap=[mapKind,mapLevel,mapView,mapNav]
+            mapVisit=leaves
+            mapCount++
+        }
+    }
+    function labelView(n) {
+        if(!currentMap || mapView<0 || busy) return
+        var sample=viewSamples.slice(0)
+        if(mapSelection===n) { sample[n]=-1; mapSelection=-1 }
+        else {
+            if(mapSelection>=0) sample[mapSelection]=-1
+            sample[n]=mapView
+            mapSelection=n
+        }
+        viewSamples=sample
+    }
+    function rawMap(i) {
+        if(mapRead!==2) return "–"
+        var v=stableMap[i]
+        if(v===-2) return "Varierar"
+        if(v<0) return "Okänt"
+        return (priorMap[i]>=0 && v!==priorMap[i]?priorMap[i]+" → ":"")+v
+    }
+    property string mapResult: viewSamples[0]<0 || viewSamples[1]<0?
+        "Märk två avläsningar med Tom och Media för att jämföra dem.":
+        viewSamples[0]===viewSamples[1]?"Tom och Media gav samma kod. Vyn kan inte identifieras.":
+        "Tom och Media gav olika koder. Det bekräftar bara ett byte av bakgrund."
     property int navMode: 0
     property int navState: 0
     property int navSent: 0
@@ -321,7 +365,8 @@ Item {
         if(!confirm || !ready || busy) return
         var mode=confirm
         confirm=0; note=""
-        if(mode>=16) { prepareRun(mode); testAsked(mode) }
+        if(mode===19) testAsked(mode)
+        else if(mode>=16) { prepareRun(mode); testAsked(mode) }
         else if(mode===4) {
             videoResult="Ej körd"; reference="–"; videoTouches=0; mini=false; area=true; v1="-"; v2="-"; v3="-"
             seen=0; r0="–"; r1="–"; r2="–"
@@ -419,11 +464,11 @@ Item {
         Item {
             anchors.fill: parent; visible: !movie
         Image { x: 18; y: 12; width: 58; height: 58; source: "../icon.png" }
-        Text { x: 90; y: 11; text: benchPage?"‹   Biltest":navPage?"Pontus Maps":"‹   Till navigation"; color: ink; font.bold: true; font.pixelSize: 26 }
-        Text { x: 90; y: 44; text: "IHU 3.0    /    0.5.0    /    PARKERAT TEST"; color: muted; font.pixelSize: 15 }
-        MouseArea { x: 0; y: 0; width: 335; height: 80; enabled: ready && !busy && (!navPage || benchPage); onClicked: { navPage=true; benchPage=false } }
+        Text { x: 90; y: 11; text: mapPage?"‹   Kartläge":benchPage?"‹   Biltest":navPage?"Pontus Maps":"‹   Till navigation"; color: ink; font.bold: true; font.pixelSize: 26 }
+        Text { x: 90; y: 44; text: "IHU 3.0    /    0.6.0    /    PARKERAT TEST"; color: muted; font.pixelSize: 15 }
+        MouseArea { x: 0; y: 0; width: 335; height: 80; enabled: ready && !busy && (!navPage || benchPage || mapPage); onClicked: { mapPage=false; navPage=true; benchPage=false } }
         Rectangle {
-            visible: ready && navPage && !benchPage && !busy
+            visible: ready && navPage && !benchPage && !mapPage && !busy
             x: panel.width-363; y: 12; width: 132; height: 58; radius: 9; color: accent
             Text { anchors.centerIn: parent; text: "Biltest"; color: "#071820"; font.pixelSize: 21; font.bold: true }
             MouseArea { anchors.fill: parent; onClicked: benchPage=true }
@@ -432,11 +477,12 @@ Item {
             x: panel.width-222; y: 12; width: 204; height: 58; radius: 9
             color: busy?amber:navPage && !benchPage?"#23485c":accent
             Text { anchors.centerIn: parent; font.pixelSize: 21; font.bold: true; color: navPage && !busy && !benchPage?ink:"#071820"
-                text: busy?"Stoppa":layoutState===3?"Helskärm":ready?(benchPage?(past.length?(previousRun===past.length?"Senaste":"Visa #"+(runNo-previousRun-1)):"Tillbaka"):navPage?"Tester":"Kör serien"):"Väntar" }
+                text: busy?"Stoppa":layoutState===3?"Helskärm":ready?(mapPage?"Tillbaka":benchPage?(past.length?(previousRun===past.length?"Senaste":"Visa #"+(runNo-previousRun-1)):"Tillbaka"):navPage?"Tester":"Kör serien"):"Väntar" }
             MouseArea { anchors.fill: parent
                 onClicked: {
                     if(busy) unit.halt("Avbrutet. Kör om valfritt test.")
                     else if(layoutState===3) unit.fullScreenAsked()
+                    else if(ready && mapPage) mapPage=false
                     else if(ready && benchPage) { if(past.length) cycleReports(); else benchPage=false }
                     else if(ready && navPage) navPage=false
                     else if(ready) confirm=4
@@ -531,10 +577,15 @@ Item {
                 text: "Markera vad du såg under A. Ta ett foto innan du stänger appen.\n"+safeWidth+" × "+safeHeight+"   ·   Vybyten "+leaves+" ut, "+returns+" tillbaka" }
         }
         Item {
-            x: 18; y: 88; width: panel.width-36; visible: ready && navPage && !benchPage
+            x: 18; y: 88; width: panel.width-36; visible: ready && navPage && !benchPage && !mapPage
             Rectangle {
                 width: parent.width; height: 224; radius: 16; color: "#0d2b40"
-                Image { x: 12; y: 19; width: 170; height: 170
+                Rectangle {
+                    visible: !busy; x: 16; y: 147; width: 164; height: 60; radius: 10; color: "#23516a"
+                    Text { anchors.centerIn: parent; text: "Kartläge   ›"; font.bold: true; color: ink; font.pixelSize: 20 }
+                    MouseArea { anchors.fill: parent; onClicked: mapPage=true }
+                }
+                Image { x: busy?12:37; y: busy?19:12; width: busy?170:122; height: width
                     source: guiding?"../nav"+navIcon+".png":"../icon.png"
                     opacity: guiding?1:0.76 }
                 Text { x: 202; y: 22; text: navLabel; font.pixelSize: 18; color: accent; font.bold: true }
@@ -572,6 +623,53 @@ Item {
                       (navTotal?distance(navTotal)+"   ·   "+navSent+" skickade   ·   ":"")+(navMode>=14?"GPS-svar "+navCount+"   ·   Med värden "+navGood:navRelease===1?"Ljudkälla släppt":"Uppspelning utan GPS") }
             Text { y: 608; width: parent.width; wrapMode: Text.Wrap; color: muted; font.pixelSize: 17
                 text: "Endast parkerat. Musik kan pausas. Pilarna följer spårets form. Ingen koppling till Apple Kartor." }
+        }
+        Item {
+            visible: ready && mapPage
+            x: 18; y: 88; width: panel.width-36
+            Rectangle {
+                width: parent.width; height: 118; radius: 14; color: "#0d2b40"
+                Text { x: 18; y: 14; text: "FÖRARDISPLAY    /    LÄSLÄGE"; font.bold: true; font.pixelSize: 16; color: accent }
+                Text { x: 18; y: 48; color: ink; font.pixelSize: 23; font.bold: true
+                    text: mapRead===0?"Ingen avläsning":mapRead===1?"Läser två gånger…":mapRead===3?"Avbrutet":mapRead<0?"Kunde inte starta":(currentMap?"Avläsning ":"Tidigare avläsning ")+mapCount }
+                Text { x: 18; y: 84; font.pixelSize: 16; color: muted; text: "Kartläget kan inte aktiveras här." }
+                Rectangle { x: parent.width-213; y: 25; width: 195; height: 68; radius: 10; color: busy?"#23485c":accent
+                    Text { anchors.centerIn: parent; text: busy?"Läser…":mapCount?"Läs igen":"Läs från bilen"; font.bold: true; color: busy?ink:"#071820"; font.pixelSize: 21 }
+                    MouseArea { anchors.fill: parent; enabled: !busy; onClicked: confirm=19 }
+                }
+            }
+            Text { y: 133; text: "LOKALA RÅVÄRDEN"; color: muted; font.pixelSize: 16; font.bold: true }
+            Repeater {
+                model: 4
+                Rectangle {
+                    x: (index%2)*(width+10); y: 163+Math.floor(index/2)*67
+                    width: (parent.width-10)/2; height: 59; radius: 9; color: "#153649"
+                    Text { x: 13; anchors.verticalCenter: parent.verticalCenter; text: ["Instrument","IHU-nivå","Bakgrund","Navigation*"][index]; color: ink; font.pixelSize: 18 }
+                    Text { anchors.right: parent.right; anchors.rightMargin: 13; anchors.verticalCenter: parent.verticalCenter
+                        text: unit.rawMap(index); font.bold: true; font.pixelSize: 19; color: currentMap && stableMap[index]>=0?accent:muted }
+                }
+            }
+            Text { y: 299; width: parent.width; wrapMode: Text.Wrap; color: muted; font.pixelSize: 17
+                text: "* Experimentellt värde. Ingen kod bekräftar att kartan är aktiverad. Okänt betyder att läsning saknas. Varierar betyder att svaren skilde sig." }
+            Rectangle {
+                y: 365; width: parent.width; height: 210; radius: 14; color: "#0d2b40"
+                Text { x: 16; y: 12; color: ink; font.pixelSize: 21; font.bold: true; text: "Vilken bakgrund är vald i Sensus?" }
+                Text { x: 16; y: 44; color: muted; font.pixelSize: 16; text: "Märk avläsningen här. Knapparna ändrar inget i bilen." }
+                Repeater {
+                    model: 3
+                    Rectangle {
+                        width: (parent.width-52)/3; height: 60; y: 79; x: 16+index*(width+10); radius: 9
+                        property bool usable: currentMap && mapView>=0 && !busy
+                        color: usable && mapSelection===index?accent:usable?"#23516a":"#193849"
+                        Text { anchors.centerIn: parent; font.pixelSize: 19; font.bold: true; color: !parent.usable?muted:mapSelection===index?"#071820":ink
+                            text: ["Tom","Media","Karta"][index]+(viewSamples[index]<0?"":"   ·   "+viewSamples[index]) }
+                        MouseArea { anchors.fill: parent; enabled: parent.usable; onClicked: unit.labelView(index) }
+                    }
+                }
+                Text { x: 16; y: 151; width: parent.width-32; wrapMode: Text.Wrap; color: accent; font.pixelSize: 17; text: mapResult }
+            }
+            Text { y: 588; width: parent.width; wrapMode: Text.Wrap; color: muted; font.pixelSize: 16
+                text: "Byt bakgrund i Sensus och välj Läs igen när du kommer tillbaka. Värdena försvinner när appen avslutas." }
         }
         Item {
             visible: ready && benchPage; x: 18; y: 87; width: panel.width-36
@@ -641,10 +739,11 @@ Item {
             Column {
                 x: 44; y: panel.height/2-166; width: panel.width-88; spacing: 19
                 Text { text: "Står bilen parkerad?"; color: ink; font.pixelSize: 30; font.bold: true }
-                Text { text: ["","A    Egen mediakälla","B    Förardisplay","C    Pektest","B   Mätning   /   A   Format   /   C   Video och tryck","B    Separat testbild","A    Åtta kartbilder","C    Lokal H.264-video","D    Testton","","A    Tre bildformat","B    Läs instrumenttyp och vy","Demo    /    30 sekunder","GPX    /    Uppspelning","GPX    /    Bilens GPS","Bilens GPS    /    15 sekunder","Biltest    /    ca 35 sekunder","Bildserien    /    ca 35 sekunder","GPS och rutt    /    20 sekunder"][confirm]
+                Text { text: ["","A    Egen mediakälla","B    Förardisplay","C    Pektest","B   Mätning   /   A   Format   /   C   Video och tryck","B    Separat testbild","A    Åtta kartbilder","C    Lokal H.264-video","D    Testton","","A    Tre bildformat","B    Läs instrumenttyp och vy","Demo    /    30 sekunder","GPX    /    Uppspelning","GPX    /    Bilens GPS","Bilens GPS    /    15 sekunder","Biltest    /    ca 35 sekunder","Bildserien    /    ca 35 sekunder","GPS och rutt    /    20 sekunder","Kartläge    /    Endast läsning"][confirm]
                     color: accent; font.pixelSize: 20; font.bold: true }
                 Text { width: parent.width; height: 133; color: muted; font.pixelSize: 20; wrapMode: Text.Wrap
-                    text: (confirm===16 || confirm===17?"20 teststeg i mediarutan. Musik kan pausas. Titta mellan mätarna. ":"")+
+                    text: (confirm===19?"Läser lokala värden två gånger. Inga inställningar ändras. Ingen GPS eller ljudkälla används. ":"")+
+                        (confirm===16 || confirm===17?"20 teststeg i mediarutan. Musik kan pausas. Titta mellan mätarna. ":"")+
                         (confirm===16 || confirm===18?"GPS och eventuell Pontus.gpx läses lokalt. ":"")+
                         (confirm===12?"Fiktiv rutt utan GPS. ":confirm===13?"Spelar upp Pontus.gpx från USB utan GPS. ":confirm===14?"Använder bilens GPS och Pontus.gpx lokalt i högst två minuter. Bara för test. ":confirm===15?"Räknar GPS-svar lokalt utan att spara positionen. ":"")+
                         (confirm>=12 && confirm<=14?"Titta mellan mätarna. Musiken kan pausas. Avsluta före körning. ":"")+

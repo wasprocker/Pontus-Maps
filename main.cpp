@@ -13,8 +13,7 @@ static QString qs(const wchar_t *s) {
 
 #include "second.h"
 #include "tone.h"
-// Probing does not instantiate the reader. Only the manual read asks for
-// the two bytes. Never infer a licence, navigation mode or size from a byte.
+// Only user-initiated reads. A display preference is not a vehicle option.
 static HANDLE appSettings() {
     static HANDLE lib=0;
     if(!lib) lib=LoadLibraryW(L"\\Windows\\AppSettingLib.dll");
@@ -25,7 +24,18 @@ static int backgroundReader() {
     HANDLE lib=appSettings();
     return lib && GetProcAddressW(lib,readViewName) ? 1:0;
 }
-static int readSetting(bool view) {
+enum Setting { Instrument, Background, Level, Navigation, CountSettings };
+// The last getter is an optional ABI hypothesis. Only use the exact
+// no-argument byte getter on the same interface as the instrument type.
+// Its raw result has no confirmed mapping to an OrBit configuration item.
+static int readSetting(Setting id) {
+    const bool view=id==Background;
+    const wchar_t *names[]={
+        L"?GetCombinedInstrument@APS_SharedMemoryCarConfigGetter@@QAAEXZ",
+        readViewName,
+        L"?GetIHULevel@APS_SharedMemoryCarConfigGetter@@QAAEXZ",
+        L"?GetNavigationSystemAndInternetMap@APS_SharedMemoryCarConfigGetter@@QAAEXZ"
+    };
     typedef void *(*Make)(void *);
     typedef void (*Drop)(void *);
     typedef unsigned char (*Byte)(void *);
@@ -35,7 +45,7 @@ static int readSetting(bool view) {
     if(disabled || !lib) return -1;
     Make make=(Make)GetProcAddressW(lib,view?L"??0APS_UserDataSetting@@QAA@XZ":L"??0APS_SystemSetting@@QAA@XZ");
     Drop drop=(Drop)GetProcAddressW(lib,view?L"??1APS_UserDataSetting@@UAA@XZ":L"??1APS_SystemSetting@@UAA@XZ");
-    Byte get=(Byte)GetProcAddressW(lib,view?readViewName:L"?GetCombinedInstrument@APS_SharedMemoryCarConfigGetter@@QAAEXZ");
+    Byte get=(Byte)GetProcAddressW(lib,names[id]);
     if(!make || !get || !drop) return -1;
     memset(slot.room,0,sizeof slot.room);
     const unsigned check=0xb8674d33u;
@@ -142,6 +152,19 @@ class DisplayTest : public QObject {
     int navFormat;
     double navAt;
     bool navHasFix;
+    // Independent from display tests, audio focus, GNSS and diagnostics.
+    int firstSample[CountSettings];
+    void readMapStatus(unsigned ms) {
+        if(last && ms<750) return;
+        const char *fields[]={"mapKind","mapView","mapLevel","mapNav"};
+        for(int i=0;i<CountSettings;i++) {
+            int value=readSetting((Setting)i);
+            if(!last) firstSample[i]=value;
+            else prop(fields[i],value==firstSample[i]?value:-2);
+        }
+        if(!last) { last=1; return; }
+        finish(2);
+    }
     Bench suite;
     void startBench() {
         memset(&suite,0,sizeof suite);
@@ -406,6 +429,12 @@ class DisplayTest : public QObject {
         int oldTimer=timer;
         timer=0;
         if(oldTimer) killTimer(oldTimer);
+        if(mode==19) {
+            mode=0;
+            prop("mapRead",state);
+            prop("activeTest",0);
+            return;
+        }
         if(mode==5) preview.hide();
         if(mode==8 && !testTone.stop()) {
             prop("toneError",testTone.error);
@@ -435,6 +464,7 @@ protected:
     void timerEvent(QTimerEvent *) override {
         if(!timer) return;
         unsigned elapsed=GetTickCount()-began;
+        if(mode==19) { readMapStatus(elapsed); return; }
         if(mode>=16) { benchStep(elapsed); return; }
         if(mode>=12) { navStep(elapsed); return; }
         if(mode==5 && last==1) {
@@ -453,8 +483,8 @@ protected:
                 prop("qtCount",preview.screenCount());
                 prop("reader",backgroundReader());
                 if(mode==11) {
-                    prop("dimKind",readSetting(false));
-                    prop("dimView",readSetting(true));
+                    prop("dimKind",readSetting(Instrument));
+                    prop("dimView",readSetting(Background));
                 }
             }
             if(mode==5 && state==2) {
@@ -532,9 +562,17 @@ public:
     }
     void stop() { if(mode) finish(3); }
     void run(int which) {
-        if(mode || (which!=1 && which!=2 && which!=5 && which!=6 && which!=8 && which!=10 && which!=11 && (which<12 || which>18))) return;
+        if(mode || (which!=1 && which!=2 && which!=5 && which!=6 && which!=8 && which!=10 && which!=11 && (which<12 || which>19))) return;
         mode=which; last=0; sent=0;
         prop("activeTest",mode);
+        if(mode==19) {
+            prop("mapRead",1);
+            prop("mapKind",-1); prop("mapView",-1); prop("mapLevel",-1); prop("mapNav",-1);
+            began=GetTickCount();
+            timer=startTimer(100,Qt::CoarseTimer);
+            if(!timer) finish(-1);
+            return;
+        }
         if(mode>=16) { startBench(); return; }
         if(mode>=12) { startNav(); return; }
         bool media=mode!=2 && mode!=5 && mode!=11;

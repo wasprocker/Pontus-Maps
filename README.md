@@ -10,6 +10,16 @@ Lägg till `wasprocker/Pontus-Maps` manuellt i Homebrew under Repositories. Väl
 
 Det finns ingen automatisk kontroll av hastighet eller växelläge. Avsluta före körning. Avbryt direkt om instrumenten beter sig oväntat.
 
+### Kartläge i 0.6.0
+
+Välj **Kartläge → Läs från bilen**. Två lokala läsningar jämförs. Varje fält visar ett stabilt råvärde, **Varierar** om svaren skiljer sig eller **Okänt** om läsfunktionen saknas. En pil visar skillnaden mot föregående avläsning. Uppgifterna finns bara kvar i den öppna appen. Vid vybyte markeras resultatet som tidigare avläst.
+
+Märk den avlästa bakgrunden med **Tom**, **Media** eller **Karta** utifrån vad som redan är valt i Sensus. Om du vill jämföra två lägen kan du välja en annan tillgänglig bakgrund i Sensus och läsa igen. Märkningen är manuell. Om kartvalet saknas i Sensus kan appen inte lägga till det.
+
+Instrument och IHU-nivå använder samma läsgränssnitt som [SPAppstore](https://github.com/aaayd/SPAppstore/blob/main/core/platform/hardware.c). Bakgrund följer [SensusAndroidAutoPlus](https://github.com/aaayd/SensusAndroidAutoPlus/blob/main/src/car.c). För navigation provas bara ett exakt, ännu obekräftat funktionsnamn `GetNavigationSystemAndInternetMap`. Det kan saknas helt. Ingen koppling till OrBits parameter 223 har verifierats. Varken en viss kod eller en bildyta på 640 × 480 bevisar navigationsstöd.
+
+Den här sidan läser inga fordonsidentifierare och begär varken GPS eller ljud. Den saknar anslutning till OrBit och skriver inga bilinställningar. Simulatorn använder påhittade värden.
+
 ### Biltest i 0.5.0
 
 Välj **Visa nuvarande media** i förardisplayen. Öppna Pontus Maps i helskärm och tryck **Biltest → Kör hela testet → Parkerad, kör**. Första gången rekommenderas utan andra projektionsappar. Räkna med 35 sekunder. Musik kan pausas. Du behöver varken telefon, USB-minne eller fabriksnavigation.

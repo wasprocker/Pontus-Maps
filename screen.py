@@ -80,6 +80,35 @@ snapshot('compact')
 layout(4)
 snapshot('start')
 assert get('navPage')
+click(115,262)
+assert get('mapPage')
+def read_settings(view,nav):
+    begin(615,140,19)
+    assert asked.pop()==19
+    p('activeTest',19); p('mapRead',1)
+    assert not get('currentMap')
+    p('mapKind',2); p('mapLevel',3); p('mapView',view); p('mapNav',nav)
+    p('mapRead',2); p('activeTest',0)
+    assert get('currentMap') and get('mapSelection')==-1
+read_settings(0,-1)
+click(120,563)
+assert get('mapSelection')==0
+layout(3); layout(4)
+assert not get('currentMap')
+click(360,563)
+assert get('mapSelection')==0
+read_settings(7,-1)
+click(360,563)
+assert 'olika koder' in get('mapResult')
+snapshot('map-status')
+read_settings(-2,4)
+click(360,563)
+assert get('mapSelection')==-1
+read_settings(0,4)
+click(360,563)
+assert 'samma kod' in get('mapResult')
+click(630,40)
+assert get('navPage') and not get('mapPage') and asked==['full']
 click(450,40)
 assert get('benchPage')
 snapshot('bench')
@@ -183,7 +212,7 @@ assert not get('busy') and all('5/5' in get(k) for k in ['r0','r1','r2'])
 click(279,363)
 assert get('seen')==2
 layout(3); layout(4)
-assert get('returns')==1 and get('seen')==2
+assert get('returns')==2 and get('seen')==2
 snapshot('results')
 begin(520,121,2)
 assert asked[-1]==2 and get('batch')==0

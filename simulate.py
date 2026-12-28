@@ -89,7 +89,9 @@ def test(tmp,exe,missing_blue=False):
     bg='?GetDriverDisplayBackGroundSettings@APS_UserDataSetting@@QAAEXZ'
     kind='?GetCombinedInstrument@APS_SharedMemoryCarConfigGetter@@QAAEXZ'
     sm,sd,um,ud=['??'+a+'APS_'+b+'Setting@@'+c+'@XZ' for b in ['System','UserData'] for a,c in [('0','QAA'),('1','UAA')]]
-    settings=[sm,sd,um,ud,bg,kind]
+    level='?GetIHULevel@APS_SharedMemoryCarConfigGetter@@QAAEXZ'
+    navopt='?GetNavigationSystemAndInternetMap@APS_SharedMemoryCarConfigGetter@@QAAEXZ'
+    settings=[sm,sd,um,ud,bg,kind,level,navopt]
     def make_setting(p,t):
         events.append('make_setting')
         return p.arg(0)
@@ -132,6 +134,8 @@ def test(tmp,exe,missing_blue=False):
             return 0 if mode=='missing' else p.stub(name)
         if p.arg(0)==105:
             assert name in settings,name
+            if mode=='absent_nav' and name==navopt: return 0
+            if mode=='no_settings': return 0
             if (mode=='no_reader' and name==bg) or (mode=='no_user_drop' and name==ud): return 0
             return p.stub(name)
         if p.arg(0)==104:
@@ -168,7 +172,8 @@ def test(tmp,exe,missing_blue=False):
         stopped:record('stopped',1),
         release:record('release',lambda:int(mode!='release_fails'))})
     arm.CALLS.update({sm:make_setting,um:make_setting,sd:record('drop_setting',0),ud:record('drop_setting',0),
-        bg:record('view',lambda:0 if mode=='blank_view' else 7),kind:record('kind',2)})
+        bg:record('view',lambda:0 if mode=='blank_view' else 7),kind:record('kind',2),
+        level:record('level',3),navopt:record('navopt',lambda:events.count('navopt') if mode=='unstable_nav' else 4)})
     def submit(p,t):
         assert p.arg(0)==0x70220000
         fields=[]
@@ -545,6 +550,23 @@ def test(tmp,exe,missing_blue=False):
         fix(); advance(4100)
         assert val('navState')==-35 and calls==[2,''] and not val('activeTest'),(events,prop)
         results['nav_late_fix']=[val('navState')]
+        for mode,expected in [('ok',[2,3,7,4]),('blank_view',[2,3,0,4]),('absent_nav',[2,3,7,-1]),
+                              ('no_reader',[2,3,-1,4]),('unstable_nav',[2,3,7,-2]),('no_settings',[-1]*4),
+                              ('cancel',None),('hide',None)]:
+            events.clear(); calls.clear()
+            start(19); advance(180)
+            assert val('mapRead')==1 and val('activeTest')==19,(mode,prop)
+            if mode=='cancel': emit('cancelAsked')
+            elif mode=='hide': layout(2); layout(4)
+            advance(1000)
+            actual=[val(k) for k in ('mapKind','mapLevel','mapView','mapNav')]
+            assert actual==(expected or [-1]*4),(mode,actual,events)
+            assert val('mapRead')==(2 if expected else 3) and not val('activeTest')
+            assert not calls and not set(events).difference({'make_setting','drop_setting','kind','view','level','navopt'}),events
+            assert events.count('make_setting')==events.count('drop_setting')
+            assert events.count('kind')==(0 if mode=='no_settings' else 2 if expected else 1)
+            results['settings_'+mode]=[val('mapRead')]+actual
+            proc.check_all()
     return results
 
 if __name__=='__main__':
