@@ -11,6 +11,7 @@ static QString qs(const wchar_t *s) {
 }
 
 
+#include "second.h"
 // These optional interfaces are resolved only for the selected parked test.
 // The secondary surface is opened for a size query only. No drawing or mapping.
 typedef void (*Lifetime)(void *);
@@ -96,8 +97,10 @@ class DisplayTest : public QObject {
     bool owns;
     bool requested;
     void *audio;
-    Query request,release;
-    char files[2][260];
+    Query request,release,stopped;
+    Second preview;
+    wchar_t secondPath[288];
+    char files[10][260];
     void prop(const char *key,int n) { root->setProperty(key,QVariant(n)); }
     bool openMedia() {
         if(dim && audio) return true;
@@ -111,8 +114,9 @@ class DisplayTest : public QObject {
         Instance stat=(Instance)GetProcAddressW(lib,L"?GetInstance@QVICIFResourceStat@@SAPAV1@XZ");
         Subscribe subscribe=(Subscribe)GetProcAddressW(lib,L"?SetOnEventCallback@QVICIFResourceStat@@QAA_NPAVAbstractQVICIFResourceStatCallBack@@@Z");
         request=(Query)GetProcAddressW(lib,L"?RequestAudioOutputEntertainment@QVICIFResourceStat@@QBA_NXZ");
-        release=(Query)GetProcAddressW(lib,L"?ReportStoppedOutEntertainment@QVICIFResourceStat@@QBA_NXZ");
-        if(!stat || !subscribe || !request || !release) return false;
+        release=(Query)GetProcAddressW(lib,L"?ReleaseAudioOutputEntertainment@QVICIFResourceStat@@QBA_NXZ");
+        stopped=(Query)GetProcAddressW(lib,L"?ReportStoppedOutEntertainment@QVICIFResourceStat@@QBA_NXZ");
+        if(!stat || !subscribe || !request || !release || !stopped) return false;
         if(!dim) { dim=get(); if(!dim) return false; init(dim); }
         void *r=stat();
         if(!r || !(subscribe(r,&events)&255)) return false;
@@ -121,6 +125,12 @@ class DisplayTest : public QObject {
     }
     bool post(int id) {
         bool clear=id<0;
+        if(!clear && mode==6) {
+            const char *name[]={"M1 / 2 s","M2 / 2 s","M3 / 2 s","M4 / 2 s","M5 / 1 s","M6 / 1 s","M7 / 1 s","M8 / 1 s"};
+            DimText a=field("Pontus Maps"),b=field("MAP TEST"),c=field("Not navigation");
+            DimText d=field(name[id]),path=field(files[id+2]);
+            return (send(dim,&a,&b,&c,&d,&path)&255)!=0;
+        }
         DimText a=field(clear?"":"Pontus Maps"),b=field(clear?"":"DISPLAY TEST");
         DimText c=field(clear?"":"Not navigation"),d=field(clear?"":id==2?"A0 / TEXT":id?"A2 / ORANGE":"A1 / BLUE");
         DimText path=field(clear || id==2?"":files[id]);
@@ -130,8 +140,8 @@ class DisplayTest : public QObject {
         last=n;
         prop("stageA",n+1);
         // Keep the text-only control independent of the two image files.
-        if(n>0 && !files[n-1][0]) return;
-        if(post(n?n-1:2)) {
+        if(mode==6 ? !files[n+2][0] : n>0 && !files[n-1][0]) return;
+        if(post(mode==6?n:n?n-1:2)) {
             sent|=1<<n;
             prop("accepted",sent);
         }
@@ -140,15 +150,17 @@ class DisplayTest : public QObject {
         int oldTimer=timer;
         timer=0;
         if(oldTimer) killTimer(oldTimer);
-        if(owns) {
-            owns=false;
-            if(sent && focusStatus()==1) prop("cleanup",post(-1)?1:-1);
-        }
+        if(mode==5) preview.hide();
+        if(owns && sent && focusStatus()==1) prop("cleanup",post(-1)?1:-1);
         if(requested) {
             requested=false;
-            prop("returned",(release(audio)&255)?1:-1);
+            int owner=focusStatus();
+            // ReportStopped is an acknowledgement after revocation, not a release.
+            if(owner<0 && owns) prop("returned",(stopped(audio)&255)?2:-2);
+            else if(owner>=0) prop("returned",(release(audio)&255)?1:-1);
         }
-        prop(mode==1?"resultA":"resultB",state);
+        owns=false;
+        prop(mode==1 || mode==6?"resultA":"resultB",state);
         mode=0;
         prop("activeTest",0);
     }
@@ -156,12 +168,23 @@ protected:
     void timerEvent(QTimerEvent *) override {
         if(!timer) return;
         unsigned elapsed=GetTickCount()-began;
-        if(mode==2) {
+        if(mode==5 && last==1) {
+            if(!preview.valid()) { prop("windowCode",-5); finish(-13); }
+            else if(elapsed>=2500) { prop("windowCode",2); finish(2); }
+            return;
+        }
+        if(mode==2 || mode==5) {
             int w=0,h=0,api=-1;
             int state=querySecondary(w,h,api);
             prop("displayAPI",api);
             if(w>0 && w<=8192 && h>0 && h<=8192) {
                 prop("pixelW",w); prop("pixelH",h);
+            }
+            if(mode==5 && state==2) {
+                int code=api==15?preview.start(secondPath):-6;
+                prop("windowCode",code);
+                if(code==1) { last=1; began=GetTickCount(); return; }
+                state=-13;
             }
             finish(state);
             return;
@@ -178,20 +201,26 @@ protected:
             return;
         }
         if(owner!=1) { finish(-11); return; }
-        if(elapsed>=9000) { finish(sent==7?2:sent?4:-3); return; }
+        if(elapsed>=(mode==6?12000u:9000u)) {
+            finish(sent==(mode==6?255:7)?2:sent?4:-3);
+            return;
+        }
         // Never catch up by sending several updates at once after a long stall.
-        int next=elapsed>=6000?2:elapsed>=3000?1:0;
+        int next=mode==6?(elapsed<8000?elapsed/2000:4+(elapsed-8000)/1000):elapsed>=6000?2:elapsed>=3000?1:0;
         if(next>last) stage(next);
         prop("frame",(int)(elapsed/100));
     }
 public:
     const QMetaObject *metaObject() const override { return qobject_meta_import; }
     DisplayTest(QObject *o,const wchar_t *dir):QObject(0),root(o),dim(0),send(0),timer(0),mode(0),last(0),sent(0),began(0),owns(false),requested(false),audio(0),request(0),release(0) {
-        for(int i=0;i<2;i++) {
+        wsprintfW(secondPath,L"%sqml\\Second.qml",dir);
+        const wchar_t *names[]={L"blue.png",L"orange.png",L"step1.png",L"step2.png",L"step3.png",L"step4.png",
+                                L"step5.png",L"step6.png",L"step7.png",L"step8.png"};
+        for(int i=0;i<10;i++) {
             files[i][0]=0;
             if(ihu_wcslen(dir)>240) continue;
             wchar_t path[260];
-            wsprintfW(path,L"%s%s",dir,i?L"orange.png":L"blue.png");
+            wsprintfW(path,L"%s%s",dir,names[i]);
             if(!ihu_file_exists(path)) continue;
             int k=0;
             while(path[k] && path[k]<128) { files[i][k]=(char)path[k]; k++; }
@@ -201,23 +230,24 @@ public:
     }
     void stop() { if(mode) finish(3); }
     void run(int which) {
-        if(mode || (which!=1 && which!=2)) return;
+        if(mode || (which!=1 && which!=2 && which!=5 && which!=6)) return;
         mode=which; last=0; sent=0;
         prop("frame",0); prop("activeTest",mode);
-        prop(mode==1?"resultA":"resultB",1);
-        if(mode==1) {
+        prop(mode==1 || mode==6?"resultA":"resultB",1);
+        if(mode==1 || mode==6) {
             prop("accepted",0); prop("cleanup",0); prop("returned",0); prop("granted",0);
             prop("stageA",0); prop("waitMs",0);
             prop("fileBits",(files[0][0]?1:0)|(files[1][0]?2:0));
+            if(mode==6) for(int n=2;n<10;n++) if(!files[n][0]) { finish(-4); return; }
             if(!openMedia()) { finish(-2); return; }
-        } else { prop("displayAPI",-1); prop("pixelW",0); prop("pixelH",0); }
+        } else { prop("windowCode",0); prop("displayAPI",-1); prop("pixelW",0); prop("pixelH",0); }
         began=GetTickCount();
         timer=startTimer(100,Qt::CoarseTimer);
         if(!timer) { finish(-1); return; }
-        if(mode==1) {
+        if(mode==1 || mode==6) {
             __atomic_store_n(&focus,0,__ATOMIC_RELEASE);
-            requested=true;
-            if(!(request(audio)&255)) { finish(-5); return; }
+            requested=(request(audio)&255)!=0;
+            if(!requested) { finish(-5); return; }
         }
     }
 };

@@ -37,9 +37,12 @@ def test(tmp,exe,missing_blue=False):
     def load(p,t):
         name=p.wstr(p.arg(0)).lower()
         if name=='\\windows\\qtvictoriaif.dll': return 101
+        if name=='\\windows\\qt5gui.dll': return 103
         if name=='\\windows\\graphicslib.dll': return 0 if mode=='missing' else 102
         return original(p,t)
     ctor,dtor,opening,width,height,_,_,_,resource,register,ask,release=["??0NPrimarySurface@@QAA@XZ","??1NPrimarySurface@@UAA@XZ","?Open@NPrimarySurface@@QAAHHH@Z","?GetWidth@NSurface@@QAAHXZ","?GetHeight@NSurface@@QAAHXZ","?GetInstance@QVICIFBuiltInDIM@@SAPAV1@XZ","?Initialize@QVICIFBuiltInDIM@@QAAXXZ","?RequestSetNowPlayingInfo@QVICIFBuiltInDIM@@QBA_NUQVICIF_Common_String@@0000@Z","?GetInstance@QVICIFResourceStat@@SAPAV1@XZ","?SetOnEventCallback@QVICIFResourceStat@@QAA_NPAVAbstractQVICIFResourceStatCallBack@@@Z","?RequestAudioOutputEntertainment@QVICIFResourceStat@@QBA_NXZ","?ReportStoppedOutEntertainment@QVICIFResourceStat@@QBA_NXZ"]
+    stopped=release
+    release='?ReleaseAudioOutputEntertainment@QVICIFResourceStat@@QBA_NXZ'
     events=[]
     listener=0
     graphics=('?Show@NPrimarySurface@@QAAXH@Z','?Hide@NPrimarySurface@@QAAXH@Z',
@@ -47,9 +50,12 @@ def test(tmp,exe,missing_blue=False):
     def resolve(p,t):
         name=p.wstr(p.arg(1))
         if p.arg(0)==101:
-            assert name in (DIM,INIT,SET,resource,register,ask,release)
+            assert name in (DIM,INIT,SET,resource,register,ask,release,stopped)
             if mode=='no_audio' and name==release: return 0
             return 0 if mode=='missing' else p.stub(name)
+        if p.arg(0)==103:
+            if mode=='unsupported': return 0
+            return p.stub('second_'+name.split('@')[0][1:])
         if p.arg(0)==102:
             if name in graphics:
                 if mode=='no_hide' and name==graphics[1]: return 0
@@ -75,6 +81,7 @@ def test(tmp,exe,missing_blue=False):
         width:record('width',lambda:800 if mode=='other' or (mode=='unstable' and events.count('width')==2) else 0 if mode=='invalid' else 640),height:record('height',480),
         resource:lambda p,t:0x70221000,register:listen,
         ask:record('request',lambda:int(mode!='ask_fails')),
+        stopped:record('stopped',1),
         release:record('release',lambda:int(mode!='release_fails'))})
     def submit(p,t):
         assert p.arg(0)==0x70220000
@@ -84,12 +91,19 @@ def test(tmp,exe,missing_blue=False):
             val=p.cstr(p.u32(ptr))
             assert p.u32(ptr+4)==(len(val)+1 if val else 0)
             fields.append(val)
+        if fields[1]=='MAP TEST':
+            i=int(fields[3][1])
+            assert fields[4]==APP+'step%d.png'%i and 1<=i<=8
+            calls.append(i)
+            return int(mode!='partial_map' or i!=4)
         if any(fields):
             assert fields[:3]==['Pontus Maps','DISPLAY TEST','Not navigation']
             assert fields[3:] in (['A0 / TEXT',''],['A1 / BLUE',APP+'blue.png'],['A2 / ORANGE',APP+'orange.png'])
         calls.append(fields[3])
         return int(mode!='refused' and not (mode=='reject_text' and fields[3]=='A0 / TEXT') and not (mode=='reject_second' and fields[3]=='A2 / ORANGE') and not (mode=='clear_error' and not any(fields)))
     def attributes(p,t):
+        if p.wstr(p.arg(0))==APP+'qml\\Second.qml': return 0x80
+        if p.wstr(p.arg(0)).startswith(APP+'step'): return arm.INVALID if missing_blue else 0x80
         if mode=='no_blue' and p.wstr(p.arg(0))==APP+'blue.png': return arm.INVALID
         return 0x80 if p.wstr(p.arg(0)) in (APP+'qml\\main.qml',APP+'blue.png',APP+'orange.png') else arm.INVALID
     arm.CALLS.update(LoadLibraryW=load,GetProcAddressW=resolve,GetFileAttributesW=attributes,
@@ -98,6 +112,25 @@ def test(tmp,exe,missing_blue=False):
     mode='no_blue' if missing_blue else 'normal'
     proc=unit.start(APP+EXE,str(exe),'0x000000B8 0x00000004 "" ""')
     thread=proc.threads[0]
+    table=proc.alloc(32)
+    def screens(p,t):
+        count=1 if mode in ('one_screen','removed') else 2
+        p.w32(table,2,2,0,count,0x51000000,0x52000000)
+        p.w32(p.arg(0),table)
+        return p.arg(0)
+    def bounds(p,t):
+        assert p.arg(0)==0x52000000
+        p.w32(p.arg(1),0,0,799 if mode=='wrong_size' else 639,479)
+        return p.arg(1)
+    def select(p,t):
+        assert p.arg(1)==0x52000000
+        return 0
+    def locate(p,t):
+        assert [p.arg(i) for i in range(1,5)]==[192,162,256,156]
+        return 0
+    arm.CALLS.update(second_screens=screens,second_primaryScreen=lambda p,t:0x51000000,
+        second_geometry=bounds,second_screen=lambda p,t:0x51000000 if mode=='wrong_route' else 0x52000000,
+        second_setScreen=select,second_setGeometry=locate)
     unit.run(10,until=lambda:thread.inside=='exec')
     qt=proc.qt
     prop=qt['props']
@@ -197,10 +230,57 @@ def test(tmp,exe,missing_blue=False):
                 assert calls==want,(mode,calls,want)
                 if mode=='hide': layout(4)
         if expected in (-2,-5,-6) or mode=='early_stop': assert not calls
-        assert events==([] if expected==-2 else ['request','release']),events
-        assert val('returned')==(0 if expected==-2 else -1 if mode=='release_fails' else 1)
+        no_request=expected==-2
+        assert events==([] if no_request else ['request'] if mode in ('denied','ask_fails') else
+                         ['request','stopped' if mode=='lost' else 'release']),events
+        assert val('returned')==(0 if no_request or mode in ('denied','ask_fails') else 2 if mode=='lost' else -1 if mode=='release_fails' else 1)
         assert not val('activeTest') and val('resultA')==expected,(mode,prop)
         results['A_'+mode]=[expected,val('granted'),val('accepted'),val('cleanup'),val('returned')]
+        proc.check_all()
+    for mode in (['no_file'] if missing_blue else ['animation','partial_map','lost_map','stalled']):
+        calls.clear()
+        events.clear()
+        start(6)
+        if missing_blue:
+            assert val('resultA')==-4 and not events
+        else:
+            audio(4,1)
+            advance(150)
+            assert calls==[1]
+            if mode=='lost_map':
+                audio(6,0)
+                advance(250)
+                assert val('resultA')==-11 and events==['request','stopped'] and calls==[1]
+            elif mode=='stalled':
+                advance(12300)
+                assert val('resultA')==4 and calls==[1,'']
+            else:
+                for i in range(4): advance(1800)
+                for i in range(10): advance(350)
+                advance(1200)
+                assert calls==list(range(1,9))+[''],(calls,prop)
+                assert val('accepted')==(247 if mode=='partial_map' else 255)
+                assert events==['request','release'] and val('cleanup')==1
+        assert not val('activeTest')
+        results['map_'+mode]=[val('resultA'),val('accepted')]
+        proc.check_all()
+    for case,code in ([] if missing_blue else [('unsupported',-1),('one_screen',-2),('wrong_size',-3),
+                      ('wrong_route',-5),('no_hide',-6),('normal',2),('detached',-5),('abort',1)]):
+        mode=case
+        before=len(qt['told'])
+        start(5)
+        advance(200)
+        if case in ('normal','detached','abort'):
+            assert val('windowCode')==1 and qt['told'][before:]==['show'],(case,prop,qt['told'][before:])
+            if case=='normal': advance(2600)
+            elif case=='abort': emit('cancelAsked')
+            else:
+                mode='removed'
+                advance(300)
+            assert qt['told'][before:]==['show','hide']
+        else: assert len(qt['told'])==before
+        assert val('windowCode')==code and not val('activeTest'),(case,prop)
+        results['window_'+case]=[val('resultB'),code]
         proc.check_all()
     return results
 
@@ -215,6 +295,8 @@ if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp, ZipFile(archive) as z:
         assert z.testzip() is None
         for f in (EXE,'blue.png','orange.png','map.png','qml/main.qml','qml/Viewport.js','ManifestFile.ini'):
+            assert z.read(f)==(BUILD/'pkg'/f).read_bytes()
+        for f in ['qml/Second.qml','qml/Clip.qml','screen.mp4']+['step%d.png'%i for i in range(1,9)]:
             assert z.read(f)==(BUILD/'pkg'/f).read_bytes()
         exe=Path(tmp)/EXE
         exe.write_bytes(z.read(EXE))

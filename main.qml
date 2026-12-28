@@ -26,6 +26,41 @@ Item {
     property int displayAPI: -1
     property int waitMs: 0
     property int seen: 0
+    property int windowCode: 0
+    property bool mini: false
+    property bool movie: false
+    property string videoResult: "Video ej körd"
+    property string videoSource: "Clip.qml"
+    property int progressMs: 0
+    property int videoTicks: 0
+    property int videoTouches: 0
+    property int videoX: -1
+    property int videoY: -1
+    property var movieFit: Viewport.fit(safeWidth,safeHeight,748,840)
+    function startMovie() {
+        videoResult="Startar video"; progressMs=0; videoTicks=0; videoTouches=0
+        videoX=-1; videoY=-1; movie=true
+        monitor.restart()
+    }
+    function closeMovie(label) {
+        monitor.stop()
+        videoResult=label
+        movie=false
+        if(batch===1 && ready) beginTouch(0)
+    }
+    Timer {
+        id: monitor; interval: 200; repeat: true
+        onTriggered: {
+            if(!movie) return
+            videoTicks++
+            if(player.status===Loader.Error || (player.item && player.item.fault)) {
+                closeMovie("Video saknar stöd"); return
+            }
+            if(player.item) progressMs=Math.max(progressMs,player.item.progressMs)
+            if(progressMs>=5500) closeMovie("Video ≥ 5,5 s")
+            else if(videoTicks>=45) closeMovie("Stopp vid "+progressMs+" ms")
+        }
+    }
     property int confirm: 0
     property int batch: 0
     property int profile: -1
@@ -41,7 +76,7 @@ Item {
     property int returns: 0
     property bool entered: false
     property string note: ""
-    property bool busy: activeTest!==0 || batch!==0 || profile>=0
+    property bool busy: movie || activeTest!==0 || batch!==0 || profile>=0
     property bool ready: nativeReady===1 && layoutState===4 && safeWidth>=660 && safeHeight>=735
     property int above: layoutState===3 && touchY>safeY && touchY<safeY+safeHeight-100 ? touchY-safeY : 0
     property color ink: "#f0f7fc"
@@ -55,6 +90,7 @@ Item {
         next.stop()
         deadline.stop()
         batch=0
+        if(movie) closeMovie("Video avbruten")
         confirm=0
         if(profile>=0) saveTouch(true)
         profile=-1
@@ -71,8 +107,8 @@ Item {
         }
     }
     onReadyChanged: if(!ready && (busy || confirm)) halt("Vyn ändrades. Starta om testet.")
-    onSafeWidthChanged: if(profile>=0) halt("Bredden ändrades. Kör C igen.")
-    onSafeHeightChanged: if(profile>=0) halt("Höjden ändrades. Kör C igen.")
+    onSafeWidthChanged: if(profile>=0 || movie) halt("Bredden ändrades. Kör C igen.")
+    onSafeHeightChanged: if(profile>=0 || movie) halt("Höjden ändrades. Kör C igen.")
     onActiveTestChanged: if(activeTest===0 && batch!==0) next.restart()
     Timer {
         id: next; interval: 350
@@ -82,12 +118,13 @@ Item {
                 if(resultB===3 || resultB===-10) { halt("Serien stoppades efter B."); return }
                 batch=1
                 seen=0
-                unit.testAsked(1)
+                mini=true
+                unit.testAsked(6)
             } else if (batch===1) {
                 if(resultA===3 || returned<0 || cleanup<0 || resultA===-11) {
                     halt("Kontrollera ljudkällan. Kör sedan C separat."); return
                 }
-                beginTouch(0)
+                startMovie()
             }
         }
     }
@@ -96,13 +133,15 @@ Item {
         var mode=confirm
         confirm=0; note=""
         if(mode===4) {
+            videoResult="Video ej körd"; videoTouches=0; mini=true
             seen=0; r0="–"; r1="–"; r2="–"
             resultA=0; accepted=0; granted=0; cleanup=0; returned=0
             batch=2; testAsked(2)
         } else if(mode===3) {
             r0="–"; r1="–"; r2="–"; batch=3; beginTouch(0)
         } else {
-            if(mode===1) seen=0
+            if(mode===7) { startMovie(); return }
+            if(mode===1 || mode===6) { mini=mode===6; seen=0 }
             testAsked(mode)
         }
     }
@@ -144,19 +183,29 @@ Item {
         if(code>=0) return ["Ej kört","Pågår","Klart","Avbrutet","Delvis"][code] || "Okänt"
         return ["","Timerfel","Medie-API saknas","Nekat","Bild saknas","Ljudkälla nekad",
             "Inget ljudbesked","Grafik-API saknas","Ytan nekad","Annan storlek","Avvikande API",
-            "Ljudkälla förlorad","Instabil storlek"][-code] || "Fel"
+            "Ljudkälla förlorad","Instabil storlek","Inget fönster"][-code] || "Fel"
     }
     property string dims: pixelW>0 && pixelH>0?pixelW+" × "+pixelH:""
     property string reportB: (resultB===2?"Öppnad":phase(resultB))+(dims?"   "+dims:"")+(displayAPI>=0?"   ·   API "+displayAPI+"/15":"")
-    property string reportA: (activeTest===1 && !granted?"Väntar på ljud":phase(resultA))+
-        (granted?"   ·   "+waitMs+" ms   ·   "+((accepted&1)?"T":"–")+" "+((accepted&2)?"1":"–")+" "+((accepted&4)?"2":"–"):"")
-    property string adviceB: resultB===0?"Öppnar ytan, läser storleken två gånger och stänger den.":
+    function countFrames(v) {
+        var n=0
+        for(var i=0;i<8;i++) if(v & (1<<i)) n++
+        return n
+    }
+    property string reportA: ((activeTest===1 || activeTest===6) && !granted?"Väntar på ljud":phase(resultA))+
+        (granted?"   ·   "+waitMs+" ms   ·   "+(mini?countFrames(accepted)+"/8 skickade":((accepted&1)?"T":"–")+" "+((accepted&2)?"1":"–")+" "+((accepted&4)?"2":"–")):"")
+    property string adviceB: resultB===3?"B avbrutet.":
+        windowCode<0?["","Qt-funktion saknas","Ingen separat Qt-skärm hittades","Annan skärmstorlek","Fönster kunde inte skapas","Skärmval misslyckades","Visningsfunktion saknas"][-windowCode]:
+        windowCode===1?"Titta mellan mätarna efter B och TEST.":
+        windowCode===2?"Fönstret stängt. Anteckna om B syntes mellan mätarna.":
+        resultB===0?"Öppnar ytan, läser storleken två gånger och stänger den.":
         resultB===-8?"Ytan nekades. Prova B med CarPlay frånkopplat.":
         resultB===-12?"Måtten varierade. Ingen visning startas.":
         resultB===-10?"Avvikelse i grafikbiblioteket. Avsluta appen.":
         resultB===-9?"Annan storlek än 640 × 480. Fotografera måtten.":
         resultB===2?(displayAPI===15?"Fyra visningsfunktioner finns. Ingen karta skickades.":"Ofullständigt grafikstöd. Ingen karta skickades."):"Kontrollerar åtkomst utan att visa något mellan mätarna."
-    property string adviceA: returned<0 || cleanup<0?"Kontrollera ljudet. Välj din vanliga källa igen.":
+    property string adviceA: activeTest===6?(granted?"Titta mellan mätarna. M"+stageA+" / "+(stageA<=4?"2 s":"1 s"):"Väntar på ljudfokus."):
+        (cleanup!==0 || returned!==0)?"Rensning "+(cleanup<0?"nekad":cleanup===1?"OK":"–")+"    ·    Ljud "+(returned===1?"släppt (begäran OK)":returned===2?"övertaget":returned===-2?"stopp ej bekräftat":returned===-1?"återlämning nekad":"–"):
         activeTest===1?(granted?["","Titta efter A0, enbart text","Titta efter A1 och blå etta","Titta efter A2 och orange tvåa"][stageA]:"Väntar upp till tre sekunder."):
         resultA===-5 || resultA===-6?"Pausa musiken och prova A med CarPlay frånkopplat.":
         resultA===-11?"En annan källa tog ljudet. Testet avbröts.":
@@ -170,7 +219,7 @@ Item {
         color: "#09141f"; clip: true
         Image { x: 18; y: 12; width: 58; height: 58; source: "../icon.png" }
         Text { x: 90; y: 11; text: "Pontus Maps"; color: ink; font.bold: true; font.pixelSize: 26 }
-        Text { x: 90; y: 44; text: "IHU 3.0    /    0.2.0    /    PARKERAT TEST"; color: muted; font.pixelSize: 15 }
+        Text { x: 90; y: 44; text: "IHU 3.0    /    0.3.0    /    PARKERAT TEST"; color: muted; font.pixelSize: 15 }
         Rectangle {
             x: panel.width-222; y: 12; width: 204; height: 58; radius: 9
             color: busy?amber:accent
@@ -199,17 +248,24 @@ Item {
                     width: panel.width-36; height: index===0?122:index===1?184:181; radius: 12
                     property int mode: [2,1,3][index]
                     color: activeTest===mode?"#163c44":"#122433"
-                    Text { x: 17; y: 12; text: ["B    Förardisplay","A    Egen mediakälla","C    CarPlay   /   Bildyta och pektest"][index]; font.bold: true; font.pixelSize: 21; color: accent }
-                    Text { x: 17; y: 45; font.pixelSize: 20; color: ink; width: parent.width-175
-                        text: index===0?reportB:index===1?reportA:"Lokal testbild. Ingen iPhone-bild." }
+                    Text { x: 17; y: 12; text: ["B    Förardisplay","A    Minikarta och ljud","C    Helskärm för CarPlay"][index]; font.bold: true; font.pixelSize: 21; color: accent }
+                    Text { x: 17; y: 45; font.pixelSize: 18; color: ink; width: parent.width-295
+                        text: index===0?reportB:index===1?reportA:videoResult+"   ·   "+videoTouches+" tryck" }
                     Text { x: 17; y: 81; width: parent.width-32; wrapMode: Text.Wrap
                         font.pixelSize: 17; color: index===1 && (returned<0 || cleanup<0)?amber:muted
                         text: index===0?adviceB:index===1?adviceA:"" }
                     Rectangle {
+                        x: parent.width-273; y: 12; width: 124; height: 58; radius: 8
+                        color: busy?"#1a3041":"#226052"
+                        Text { anchors.centerIn: parent; font.pixelSize: 18; font.bold: true; color: busy?muted:ink
+                            text: ["Visa B","Minikarta","Video"][index] }
+                        MouseArea { anchors.fill: parent; enabled: !busy; onClicked: confirm=5+index }
+                    }
+                    Rectangle {
                         x: parent.width-140; y: 12; width: 124; height: 58; radius: 8
                         color: busy?"#1a3041":"#23485c"
                         Text { anchors.centerIn: parent; font.pixelSize: 20; color: busy?muted:ink
-                            text: parent.parent.mode===activeTest && granted && activeTest===1?(9-Math.floor(frame/10))+" s":"Kör "+["B","A","C"][index] }
+                            text: parent.parent.mode===activeTest && granted && activeTest===1?(9-Math.floor(frame/10))+" s":["Mät B","Text + bild","Pektest"][index] }
                         MouseArea { anchors.fill: parent; enabled: !busy
                             onClicked: confirm=[2,1,3][index] }
                     }
@@ -221,7 +277,7 @@ Item {
                                 width: (panel.width-89)/4; height: 54; radius: 8
                                 color: seen===index+1?"#1b585a":"#203a4e"
                                 Text { anchors.centerIn: parent; color: seen===index+1?accent:ink; font.pixelSize: 17
-                                    text: ["Inget","Bara text","En bild","Båda bilderna"][index] }
+                                    text: mini?["Inget","Bara text","Några bilder","Alla åtta"][index]:["Inget","Bara text","En bild","Båda bilderna"][index] }
                                 MouseArea { anchors.fill: parent; enabled: !busy && resultA!==0
                                     onClicked: seen=index+1 }
                             }
@@ -244,9 +300,9 @@ Item {
             }
             Text { color: accent; font.pixelSize: 18; text: "Vybyten     "+leaves+" ut    /    "+returns+" tillbaka       ·       "+safeWidth+" × "+safeHeight+" nu" }
             Text { color: amber; font.pixelSize: 17; width: panel.width-36; wrapMode: Text.Wrap
-                text: note || "Kör serien eller ett test i taget. Använd bara när bilen står parkerad." }
+                text: note || "Visa B körs separat. Video är ett lokalt test utan iPhone." }
             Text { visible: panel.height>790; color: muted; font.pixelSize: 17; width: panel.width-36; wrapMode: Text.Wrap
-                text: "Efter testerna kan du gå hem och öppna appen igen. Kontrollera räknaren och ta ett foto av resultaten. De försvinner när appen avslutas." }
+                text: "Markera vad du såg under A. Välj din vanliga ljudkälla igen vid behov. Ta ett foto innan du stänger appen." }
         }
         Rectangle {
             anchors.fill: parent; visible: confirm!==0; color: "#0c1e2b"
@@ -254,12 +310,15 @@ Item {
             Column {
                 x: 44; y: panel.height/2-166; width: panel.width-88; spacing: 19
                 Text { text: "Står bilen parkerad?"; color: ink; font.pixelSize: 30; font.bold: true }
-                Text { text: ["","A    Egen mediakälla","B    Förardisplay","C    Pektest","B    Förardisplay     /     A    Media     /     C    Pektest"][confirm]
+                Text { text: ["","A    Egen mediakälla","B    Förardisplay","C    Pektest","B   Mätning   /   A   Minikarta   /   C   Video och tryck","B    Separat testbild","A    Åtta kartbilder","C    Lokal H.264-video"][confirm]
                     color: accent; font.pixelSize: 20; font.bold: true }
                 Text { width: parent.width; height: 133; color: muted; font.pixelSize: 20; wrapMode: Text.Wrap
                     text: (confirm===2 || confirm===4?"B öppnar och mäter den andra bildytan. ":"")+
-                        (confirm===1 || confirm===4?"A kan pausa ljudet. Titta mellan mätarna efter text och två omslag. ":"")+
-                        (confirm>=3?"C visar 15 mål på mittskärmen. ":"")+"Ingen rörelsekontroll. Avbryt vid oväntad visning." }
+                        (confirm===1?"A kan pausa ljudet. Titta mellan mätarna efter text och två omslag. ":"")+
+                        (confirm===5?"Appen försöker visa en testbild på en separat skärm i 2,5 sekunder. Stoppa om instrumenten påverkas. ":"")+
+                        (confirm===6 || confirm===4?"Musik kan pausas. Titta efter M1–M8 mellan mätarna. ":"")+
+                        (confirm===7 || confirm===4?"Lokal video utan iPhone. ":"")+
+                        (confirm===3 || confirm===4?"15 pekmål på mittskärmen. ":"")+"Ingen rörelsekontroll." }
                 Row {
                     spacing: 16
                     Repeater {
@@ -271,6 +330,33 @@ Item {
                         }
                     }
                 }
+            }
+        }
+        Rectangle {
+            visible: movie; anchors.fill: parent; color: "#040a11"
+            Loader {
+                id: player
+                x: movieFit?movieFit.x:0; y: movieFit?movieFit.y:0
+                width: movieFit?movieFit.w:0; height: movieFit?movieFit.h:0
+                source: movie?unit.videoSource:""
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    var q=Viewport.inverse(movieFit,mouse.x,mouse.y)
+                    if(q) { videoX=Math.floor(q.x); videoY=Math.floor(q.y); videoTouches++ }
+                }
+            }
+            Rectangle {
+                x: 16; y: 34; width: 390; height: 79; radius: 9; color: "#09141f"
+                Text { x: 16; y: 10; font.pixelSize: 20; font.bold: true; color: accent; text: "LOKALT TEST   /   H.264   /   748 × 840" }
+                Text { x: 16; y: 43; font.pixelSize: 18; color: ink
+                    text: progressMs+" ms    ·    "+(videoX<0?"Tryck på kartan":videoX+", "+videoY+" px") }
+            }
+            Rectangle {
+                x: parent.width-174; y: 34; width: 158; height: 70; radius: 8; color: "#09141f"
+                Text { anchors.centerIn: parent; color: ink; font.pixelSize: 21; text: "Avbryt" }
+                MouseArea { anchors.fill: parent; onClicked: unit.halt("Video avbruten.") }
             }
         }
         Rectangle {

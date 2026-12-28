@@ -43,3 +43,23 @@ def render(pkg):
     d.line(route,fill='#88e5ff',width=10,joint='curve')
     d.ellipse((965,199,1019,253),fill=mint,outline=ink,width=10)
     im.resize((640,480),Image.Resampling.LANCZOS).save(pkg/'map.png')
+
+    # A sequence of original test cards. A unique path avoids album-art caching.
+    digits=['','0110000','1101101','1111001','0110011','1011011','1011111','1110000','1111111']
+    bars=[(0,0,45,9),(36,0,45,40),(36,33,45,74),(0,65,45,74),(0,33,9,74),(0,0,9,40),(0,32,45,41)]
+    track=[(92,346),(92,232),(135,232),(200,232),(200,162),(200,90),(247,90),(349,90)]
+    for i,(x,y) in enumerate(track,1):
+        col='#6ceccc' if i<=4 else '#ffae4f'
+        tile=Image.new('RGB',(400,400),'#0c2032')
+        p=ImageDraw.Draw(tile)
+        for k in range(-400,800,65):
+            p.line([(k,0),(k+130,400)],fill='#213d50',width=6)
+            p.line([(0,k),(400,k-130)],fill='#213d50',width=6)
+        p.line([(0,157),(125,157),(288,320),(400,320)],fill='#145b75',width=40)
+        p.line(track,fill='#337eaa',width=37,joint='curve')
+        p.line(track,fill='#d2f3ff',width=12,joint='curve')
+        p.ellipse((x-30,y-30,x+30,y+30),fill=col,outline='white',width=6)
+        p.rounded_rectangle((14,14,127,128),radius=23,fill=col)
+        for bit,(l,t,r,b) in zip(digits[i],bars):
+            if bit=='1': p.rectangle((47+l,34+t,47+r,34+b),fill=ink)
+        tile.resize((200,200),Image.Resampling.LANCZOS).save(pkg/('step%d.png'%i))

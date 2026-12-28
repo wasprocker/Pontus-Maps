@@ -50,14 +50,14 @@ def adapt():
 
 def assets():
     manifest.write_manifest(cfg,str(pkg/'ManifestFile.ini'))
-    for f in ['main.qml','Viewport.js']:
+    for f in ['main.qml','Viewport.js','Second.qml','Clip.qml']:
         shutil.copyfile(root/f,pkg/'qml'/f)
     shutil.copyfile(vendor/'LICENSE.md',pkg/'LICENSE.md')
     shutil.copyfile(ihu/'openihu'/'LICENSE',pkg/'OpenIHU.txt')
     from artwork import render
     render(pkg)
     meta=dict(version=cfg['VersionName'],ihu=['3.0'],author='wasprocker',
-              summary='Parked display test. Display, media and fullscreen touch tests.')
+              summary='Parked display test. Parked checks of displays, maps, sound and video.')
     (pkg/'store.json').write_text(json.dumps(meta),encoding='utf-8')
 
 def compile_tile():
@@ -91,8 +91,8 @@ def publish_folder():
     repo.mkdir(exist_ok=True)
     index=repo/'spappstore.json'
     index.write_text(json.dumps(dict(format=1,name="Pontus Maps",discoverable=False,apps=[])),encoding='utf-8')
-    tool('add',repo,pkg,'--summary','IHU 3.0 parked test. Combined display, audio and touch checks for fullscreen CarPlay development. No live CarPlay or navigation.')
-    for version in ('0.1.1','0.1.0'):
+    tool('add',repo,pkg,'--summary','IHU 3.0 parked test. Optional second screen, map animation, audio release and local fullscreen H.264. No live CarPlay or navigation.')
+    for version in ('0.2.0','0.1.1','0.1.0'):
         old=root/'packages'/('0x000000B8-'+version+'.zip')
         if old.exists():
             tool('add',repo,old,'--older','--version',version,'--ihu','3.0')
@@ -107,5 +107,7 @@ if __name__=='__main__':
     adapt()
     assets()
     if '--assets' not in sys.argv:
+        from video_test import make_clip
+        make_clip(pkg,work)
         compile_tile()
         publish_folder()
