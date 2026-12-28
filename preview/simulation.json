@@ -1,7 +1,7 @@
 {
   "scope": "Packaged ARM binary on simulated IHU 3.0. Simulated Qt, clock and display interfaces. No vehicle.",
-  "version": "0.3.0",
-  "package_sha256": "eb112a4f765b3d9bbdc9d26fac18e40e15552644a386d7ca12e5a971cbe87b3c",
+  "version": "0.3.1",
+  "package_sha256": "d97954c5109fab98b46143c1bba5dec2d6d4e81df0c0b3e7ee6cdac4747000e5",
   "cases": {
     "B_missing": [
       -7,
@@ -206,6 +206,14 @@
       -13,
       -2
     ],
+    "window_reverse": [
+      2,
+      2
+    ],
+    "window_no_reader": [
+      2,
+      2
+    ],
     "window_wrong_size": [
       -13,
       -3
@@ -230,6 +238,74 @@
       3,
       1
     ],
+    "sizes_area": [
+      2,
+      7
+    ],
+    "sizes_reject_blank": [
+      4,
+      3
+    ],
+    "audio_no_wave": [
+      -21,
+      0,
+      1
+    ],
+    "audio_no_channel": [
+      -22,
+      0,
+      1
+    ],
+    "audio_bad_open": [
+      -23,
+      0,
+      1
+    ],
+    "audio_bad_prepare": [
+      -24,
+      48000,
+      1
+    ],
+    "audio_bad_write": [
+      -25,
+      48000,
+      1
+    ],
+    "audio_timeout_tone": [
+      -28,
+      48000,
+      1
+    ],
+    "audio_lost_tone": [
+      -11,
+      48000,
+      2
+    ],
+    "audio_abort_tone": [
+      3,
+      48000,
+      1
+    ],
+    "audio_swipe_tone": [
+      3,
+      48000,
+      1
+    ],
+    "audio_fallback": [
+      2,
+      44100,
+      1
+    ],
+    "audio_tone": [
+      2,
+      48000,
+      1
+    ],
+    "audio_denied": [
+      -5,
+      0,
+      0
+    ],
     "A_no_blue": [
       4,
       1,
@@ -238,6 +314,10 @@
       1
     ],
     "map_no_file": [
+      -4,
+      0
+    ],
+    "sizes_missing_area": [
       -4,
       0
     ]
