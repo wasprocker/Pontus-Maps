@@ -80,22 +80,19 @@ snapshot('compact')
 layout(4)
 snapshot('start')
 click(360,40)
-assert get('cpPage') and asked.pop()==49
-click(365,590); assert not get('confirm')
-p('cpInstalled',3)
-click(120,165); assert not get('cpAllowed')
-snapshot('original')
-click(360,160); assert get('cpAllowed')
-click(280,458); assert get('cpTrack')==1
+assert get('cpPage') and asked==['full']
 snapshot('carplay')
-begin(360,592,51); assert asked.pop()==51
-p('activeTest',12); p('paired',1); p('changingView',1); p('changingView',0)
-assert asked==['full']
-p('paired',0); p('activeTest',0)
-p('cpLock',1); click(610,160); assert not get('cpAllowed')
-p('cpLock',0)
-for i in [2,3,0]:
-    click(105+i*180,458); begin(360,592,60+i); assert asked.pop()==60+i
+for i in [1,2,0]:
+    click(135+i*240,265)
+    assert get('rxChoice')==i
+    begin(362,560,70+i)
+    assert asked.pop()==70+i
+p('activeTest',20);p('rxPhase',6);p('rxMain',38);p('rxCluster',10)
+p('rxFrames',6);p('rxMaps',2);p('rxPosted',2)
+snapshot('receiver')
+p('changingView',1);p('changingView',0)
+assert asked.pop()=='stop'
+p('activeTest',0)
 click(630,40); assert not get('cpPage')
 assert get('navPage')
 click(115,262)

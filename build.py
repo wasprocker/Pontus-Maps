@@ -44,19 +44,19 @@ def adapt():
     root->setProperty("nativeReady",QVariant(beginOK && stopOK ? 1 : 0));
   }
   shell->start();''')
-    src=src.replace('allowed = on;', 'allowed = on;\n    if (!on) viewLeaving();')
-    # Native code permits one bounded exception for an explicit companion launch.
+    src=src.replace('allowed = on;', 'allowed = on;\n    if (!on) stopTest();')
+    # Cancel an experiment at the start of a swipe, even if the swipe is reversed.
     assert src.count('changing = true;') == 1
     src=src.replace('changing = true;', '''changing = true;
       QObject *r = reinterpret_cast<QObject *>(view->rootObject());
       if (r) r->setProperty("changingView", QVariant(1));
-      viewLeaving();''').replace('changing = false;\n    applyLayout();','''changing = false;
+      stopTest();''').replace('changing = false;\n    applyLayout();','''changing = false;
     applyLayout();
     QObject *r = reinterpret_cast<QObject *>(view->rootObject());
     if (r) r->setProperty("changingView", QVariant(0));''')
     assert src.count('"changingView"')==2
-    assert 'testAsked' in src and '2notifyImageOperation' not in src and 'if (!on) viewLeaving' in src
-    (work/'shell.cpp').write_text('void beginTest(int); void stopTest(); void viewLeaving();\n'+src+'\n',encoding='utf-8')
+    assert 'testAsked' in src and '2notifyImageOperation' not in src and 'if (!on) stopTest' in src
+    (work/'shell.cpp').write_text('void beginTest(int); void stopTest();\n'+src+'\n',encoding='utf-8')
 
 def assets():
     manifest.write_manifest(cfg,str(pkg/'ManifestFile.ini'))
@@ -93,7 +93,7 @@ def compile_tile():
     assert imports and not missing, missing
     print('IHU 3.0 verified imports:',sum(map(len,imports.values()))+len(late))
     shutil.copyfile(exe,pkg/cfg['ViewProcess'])
-    assert {f.name for f in pkg.glob('*.exe')}=={cfg['ViewProcess']}, 'Build into a clean package directory'
+    assert {f.name for f in pkg.glob('*.exe')}in ({cfg['ViewProcess']},{cfg['ViewProcess'],'PontusRX.exe'}), 'Build into a clean package directory'
 
 def publish_folder():
     def tool(*args):
@@ -101,8 +101,8 @@ def publish_folder():
     repo.mkdir(exist_ok=True)
     index=repo/'spappstore.json'
     index.write_text(json.dumps(dict(format=1,name="Pontus Maps",discoverable=False,apps=[])),encoding='utf-8')
-    tool('add',repo,pkg,'--summary','IHU 3.0 parked test. Open installed Mjolnir or Lysview with an optional 30 s album map. No Apple Maps route import.')
-    for version in ('0.8.0','0.7.0','0.6.0','0.5.0','0.4.0','0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
+    tool('add',repo,pkg,'--summary','IHU 3.0. Independent wired CarPlay receiver test with cluster map via artwork. Experimental, parked only. No sound. Temporary screen images.')
+    for version in ('0.9.0','0.8.0','0.7.0','0.6.0','0.5.0','0.4.0','0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
         old=root/'packages'/('0x000000B8-'+version+'.zip')
         if old.exists():
             tool('add',repo,old,'--older','--version',version,'--ihu','3.0')
@@ -146,4 +146,6 @@ if __name__=='__main__':
         from video_test import make_clip
         make_clip(pkg,work)
         compile_tile()
+        from rxbuild import build_rx
+        build_rx(root,work,pkg)
         publish_folder()

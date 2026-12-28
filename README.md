@@ -1,24 +1,29 @@
 # Pontus Maps
 
-Parkerad prototyp för Sensus IHU 3.0. Appen visar rörlig spårkarta eller svängpilar, meter till nästa riktningsändring och återstående sträcka i förardisplayens mediaruta. Den använder egna spår. Den tar inte emot en rutt från Apple Kartor eller en CarPlay-session.
+Parkerad prototyp för Sensus IHU 3.0. Appen visar rörlig spårkarta eller svängpilar, meter till nästa riktningsändring och återstående sträcka i förardisplayens mediaruta. Den använder egna spår. GPX-läget är fristående från den nya CarPlay-mottagaren.
 
 ## Installera
 
 Lägg till `wasprocker/Pontus-Maps` manuellt i Homebrew under Repositories. Välj Pontus Maps under Apps. Appen ligger utanför Discover och har eget ID `0x000000B8`. Avbryt om en annan app redan använder det ID:t. Pontus Diagnostics har ett separat ID.
 
-## CarPlay på mittskärmen i 0.9.0
+## 0.10.0 • Egen mottagare via USB
 
-Testa bara parkerat. Knappen **CarPlay** kan öppna en redan installerad mottagare via [Sensus apphanterare](https://github.com/aaayd/SPAppstore/blob/main/docs/qtarbiter.md). Mottagaren hanterar bilden, trycken, ljudet och växlingen till backkamera. Pontus Maps installerar ingen mottagare, ändrar ingen firmware och ändrar inga inställningar för CarPlay. Välj en mottagare per omstart. Om någon redan körs, avsluta den och starta om huvudenheten först. Avbryt om backkameran inte visas direkt eller om ljud eller instrument påverkas.
+**Parkerat försök i högst 60 sekunder.** PontusRX ingår i paketet och körs bara på begäran. Inga andra Homebrew-appar behövs. Starta inte samtidigt med en annan mottagare. Originalet i Sensus kan hinna ansluta först. Stäng av delat Wi-Fi, använd bara din egen telefon och koppla ur den innan du startar testet. Huvudenheten måste redan ha CarPlay. Välj **Visa nuvarande media** i förardisplayen.
 
-1. Öppna **CarPlay** och välj din installerade app. [Mjolnir](https://github.com/mazzarin/sensus-apps) för IHU 3.0 öppnar full vy när du ansluter iPhone. I [Lysview för IHU 3.0](https://github.com/Zephyre195/lysviewv2.0/tree/main/ihu30) väljer du **Open full view** och **CarPlay full view**. Anslut telefonen när mottagaren är öppen. Om bilden är liten kan du behöva ansluta den igen.
-2. Välj **Av** under Mellan mätarna för att prova enbart mottagaren utan ljudbegäran från Pontus Maps. **Original** ger instruktionerna för att gå tillbaka till Volvos 748 × 480 manuellt. Knappen avslutar ingen annan app.
-3. För samtidig minikarta, välj **Visa nuvarande media** i Sensus och sedan **Demo**, **GPX** eller **GPX + GPS** i CarPlay-menyn. I de två senare fallen krävs Pontus.gpx på USB. Här används Näravyn, med pilar som reserv. Bilder av spåret kan bli kvar vid fel. Musik kan pausas.
-4. Appen inväntar första godkända bildanropet, ber sedan Sensus öppna mottagaren och försöker fortsätta i högst 30 sekunder. Vanliga vyskiften avbryter fortfarande separata karttester. Ljudövertagande stoppar kartan och GPS-bortfall avbryter GPS-läget. Om systemet pausar eller avslutar Pontus Maps kan visningen och städningen avbrytas. **Stoppa** avslutar Pontus Maps test. En redan skickad startbegäran kan inte återkallas.
-5. Gå tillbaka till Pontus Maps för antalet godkända uppdateringar efter vyskiftet. Sensus kan godkänna både start och bilder utan att något syns. Kontrollera båda skärmarna. Resultat sparas bara så länge appen lever. Kartan följer ett eget spår och hämtar inga vägval från Apple Kartor.
+1. Öppna **CarPlay**, välj **Båda** och starta. Anslut telefonen när appen ber om det. Ge tillstånd på telefonen om den frågar. Välj Apple Kartor och en rutt på telefonen. Telefonen väljer kartapp och om den skickar en separat bild för förardisplayen.
+2. **Mittskärm** avkodar bara huvudbilden. **Bara karta** avkodar bara instrumentbilden. Båda kanalerna begärs i varje läge för att jämföra. Vänta tills mottagaren stannat och koppla ur telefonen mellan försöken.
+3. Fotografera räknarna efter testet, utan adresser eller personuppgifter. Svar är telefonens HTTP-status. Anslutningar visar om telefonen nådde mottagaren. Verifierad 1 betyder slutförd verifiering. Skärmval 1 betyder att telefonen känner till den andra skärmen. Kontrollera antal inkomna och avkodade bilder separat. Godkänt bildanrop visar inte vad som syntes i bilen.
+4. Avsluta före körning. Återanslut telefonen för vanlig CarPlay. Kontrollera att ljud och backkamera fungerar som vanligt.
 
-![Val av CarPlay-mottagare och separat mediaruta i simulatorn](preview/carplay.png)
+**Begränsningar** Ingen anslutning har verifierats på IHU 3.0. Testet ändrar inga brandväggsregler och stoppar inte Volvos mottagare. Om bilen stoppar inkommande trafik kan telefonen tacka ja utan att någon session startar. Upptäckt gäller en lokal CarPlay-tjänst via Bonjour och IPv6 link-local. Gränssnittet identifieras inte fysiskt som USB. Parkoppling sparas inte. Ingen ljuduppspelning, mikrofon eller Siri. Musik kan pausas. Den vanliga Sensus-ytan används, ingen ändring av navigationsutrustning. Programmet begär 748 × 856 och 640 × 480. I detta första prov visas huvudbilden nerskalad till 374 × 428 i hela appytan med upp till fyra bilder per sekund. Enkla tryck stöds. Kartan beskärs till mitten och visas i mediarutan med upp till en bild per sekund. Den kan vara för liten för att läsa.
 
-Simulatorn kör den paketerade ARM-koden med ersättningar för apphanterare och mediaruta. Den testar inte mottagarna, iPhone, ljud, bakgrundskörning i bilen eller backkameran.
+**Integritet** Huvudbild och karta kan visa privat information. Tillfälliga BMP- och PNG-bilder i `\\Temp\\PMX…` kan ligga kvar vid avbrott eller låsta filer. Ingen molnöverföring. Inga skärmbilder i rapporten.
+
+![Pontus RX i simulatorn](preview/carplay.png)
+
+### Källkod till mottagaren
+
+PontusRX.exe är ett separat kommandoradsprogram under GPLv3. Det byggs med `python rxbuild.py` i samma miljö som byggflödet. Mappen RX i paketet innehåller licenser, ändringar och källhänvisningar. Baserat på LIVI av Lasse Heitgres och [SensusCarPlay av klusekP](https://github.com/klusekP/SensusCarPlay-Source/tree/e9e8c5f6351948a73a8d050e7a2f2966ccda2b5b). FFmpeg och anpassningen för ARM kommer från [aaayd/SensusAndroidAutoPlus](https://github.com/aaayd/SensusAndroidAutoPlus/tree/93e9860196d650f248c2351cb865b2ebbd9f1fd3). Byggskriptet hämtar dessa exakta källversioner och bygger endast de delar som behövs. Programmet använder sin egen identitet, bilens befintliga autentisering och en egen session. Inga ingrepp i andra program, displayregister eller firmware. Simulatortesterna använder syntetiska mottagarsvar och bilder. De verifierar inte iPhone, parkoppling eller mottagning i bil.
 
 ## Testa när bilen står parkerad
 
@@ -105,7 +110,7 @@ En kort, mjukt tonad signal på ungefär 60 ms skickas bara till Sensus musikkan
 
 ### Mottagare för helskärm
 
-Helskärm i version 0.9.0 hanteras av en separat mottagare. Följande äldre tester av lokal video finns kvar för felsökning. [OpenIHU för 3.0](https://github.com/x119/OpenIHU/tree/main/docs/carplay-fullscreen) beskriver bildformaten. `Receiver.h` testar videodelen vid bygge. Den läser längdprefixade AVC-enheter i kompletta sampel, kontrollerar storlek, väntar på SPS, PPS och nyckelbild och lämnar Annex B till en avkodare. Testet i `video_test.py` genererar en egen sekvens, kör den genom mottagarkoden och kontrollerar alla 90 avkodade bilder efter ompaketering. Byggdatorn använder FFmpeg och en C++-kompilator. På Sensus körs lokala filmer och en bildserie. Qt-testet använder simulerad spelarstatus. Faktisk uppspelning måste kontrolleras i bilen. Transport, iPhone-session, strömmande avkodning, ljud och återföring av tryck till telefonen återstår. Inga ändringar görs i bilens firmware.
+I 0.10.0 ingår PontusRX. Följande äldre tester av lokal video finns kvar för felsökning. [OpenIHU för 3.0](https://github.com/x119/OpenIHU/tree/main/docs/carplay-fullscreen) beskriver bildformaten. `Receiver.h` testar videodelen vid bygge. Den läser längdprefixade AVC-enheter i kompletta sampel, kontrollerar storlek, väntar på SPS, PPS och nyckelbild och lämnar Annex B till en avkodare. Testet i `video_test.py` genererar en egen sekvens, kör den genom mottagarkoden och kontrollerar alla 90 avkodade bilder efter ompaketering. Byggdatorn använder FFmpeg och en C++-kompilator. På Sensus körs lokala filmer och en bildserie. Qt-testet använder simulerad spelarstatus. Faktisk uppspelning måste kontrolleras i bilen. Den äldre testspelaren är oberoende av PontusRX. Inga ändringar görs i bilens firmware.
 
 Referenser för ljud och bild är [ljudfokus](https://github.com/aaayd/SensusAndroidAutoPlus/blob/main/src/sound.c), [återlämning](https://github.com/klusekP/SensusCarPlay-Source/blob/main/src/voice.h) och [grafik på IHU 3.0](https://github.com/aaayd/SensusAndroidAutoPlus/blob/main/src/clusterout.c). Den separata fönstervägen använder Qt och har inte verifierats i bil.
 
