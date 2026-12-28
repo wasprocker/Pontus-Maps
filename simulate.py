@@ -103,17 +103,25 @@ def test(tmp,exe,missing_blue=False):
         return 1
     def toggle(p,t):
         events.append('gps_on' if p.arg(1) else 'gps_off')
-        return 1
+        return int(mode!='stop_failure' or p.arg(1))
     arm.CALLS.update({gps[0]:lambda p,t:0x70223000,gps[1]:lambda p,t:0,gps[2]:subscribe,gps[3]:toggle})
     usb=r'\UH0\Pontus.gpx'
     trail=b'<gpx><rte><rtept lat="60" lon="15"/><rtept lat="60.001" lon="15"/><rtept lat="60.001" lon="15.002"/></rte></gpx>'
+    long_usb=r'\UH12\Pontus.gpx'
+    def mount(p,t):
+        assert p.wstr(p.arg(0))==r'\UH*'
+        if mode!='long_usb': return arm.INVALID
+        addr=p.arg(1)
+        p.w32(addr,16)
+        p.uc.mem_write(addr+40,'UH12\0'.encode('utf-16le'))
+        return 80
     def read_gpx(p,t):
         assert p.arg(2)==len(trail)
-        p.uc.mem_write(p.arg(1),trail)
+        p.uc.mem_write(p.arg(1),b'?'*len(trail) if mode=='bad_gpx' else trail)
         p.w32(p.arg(3),len(trail))
         return 1
     def open_gpx(p,t):
-        assert p.wstr(p.arg(0))==usb and p.arg(1)==0x80000000 and p.arg(4)==3
+        assert p.wstr(p.arg(0)) in (usb,long_usb) and p.arg(1)==0x80000000 and p.arg(4)==3
         return 81
     def resolve(p,t):
         name=p.wstr(p.arg(1))
@@ -169,6 +177,13 @@ def test(tmp,exe,missing_blue=False):
             val=p.cstr(p.u32(ptr))
             assert p.u32(ptr+4)==(len(val)+1 if val else 0)
             fields.append(val)
+        if fields[2]=='Parked only':
+            i=len(calls)
+            paths=['','']+['nav%d.png'%j for j in (0,1,2,4,3,2,2)]+['step%d.png'%j for j in range(1,9)]+['dist%d.png'%j for j in range(1,4)]
+            assert fields[4]==(APP+paths[i] if paths[i] else ''),(fields,i)
+            assert fields[3][0]==('T' if i<2 else 'P' if i<9 else 'M' if i<17 else 'D')
+            calls.append(fields[3])
+            return int(mode!='partial_bench' or i!=4)
         if fields[1] in ('DEMO','GPX / REPLAY','GPS / TEST'):
             assert fields[0]=='Pontus Maps' and fields[2].startswith('Kvar ')
             assert fields[4].startswith(APP+'nav') and fields[4].endswith('.png')
@@ -193,7 +208,9 @@ def test(tmp,exe,missing_blue=False):
         return int(mode!='refused' and not (mode=='reject_text' and fields[3]=='A0 / TEXT') and not (mode=='reject_second' and fields[3]=='A2 / ORANGE') and not (mode=='clear_error' and not any(fields)))
     def attributes(p,t):
         if p.wstr(p.arg(0)).startswith(APP+'nav'): return 0x80
-        if p.wstr(p.arg(0))==usb and mode in ('replay','live'): return 0x80
+        if p.wstr(p.arg(0)).startswith(APP+'dist'): return arm.INVALID if missing_blue else 0x80
+        if p.wstr(p.arg(0))==long_usb and mode=='long_usb': return 0x80
+        if p.wstr(p.arg(0))==usb and mode in ('replay','live','full','bad_gpx','oversize','late_fix'): return 0x80
         if p.wstr(p.arg(0)) in (APP+'screen.mp4',APP+'small.mp4',APP+'wide.mp4',APP+'frames.png'):
             return arm.INVALID if missing_blue and p.wstr(p.arg(0))==APP+'wide.mp4' else 0x80
         if p.wstr(p.arg(0))==APP+'qml\\Second.qml': return 0x80
@@ -437,9 +454,10 @@ def test(tmp,exe,missing_blue=False):
         results['audio_'+mode]=[val('toneState'),val('toneRate'),val('toneReturn')]
         proc.check_all()
     if not missing_blue:
-        arm.CALLS.update(CreateFileW=open_gpx,GetFileSize=lambda p,t:len(trail),ReadFile=read_gpx,CloseHandle=lambda p,t:1)
-        def fix():
-            unit.call(proc,thread,proc.u32(proc.u32(client)+4),client,600000000,150000000,0)
+        arm.CALLS.update(CreateFileW=open_gpx,GetFileSize=lambda p,t:600000 if mode=='oversize' else len(trail),
+                         ReadFile=read_gpx,CloseHandle=lambda p,t:1,FindFirstFileW=mount,FindClose=lambda p,t:1,FindNextFileW=lambda p,t:0)
+        def fix(a=600000000,b=150000000):
+            unit.call(proc,thread,proc.u32(proc.u32(client)+4),client,a,b,0)
             unit.run(2,until=lambda:thread.inside=='exec')
         for mode,action,want in [('missing_gps',15,-33),('no_file',14,-30),('gps',15,2),('silent',15,-35),
                                  ('demo',12,2),('reject_nav',12,-3),('replay',13,3),('live',14,-35),('lost_nav',12,-11)]:
@@ -472,6 +490,61 @@ def test(tmp,exe,missing_blue=False):
             assert val('navState')==want and val('navIcon')==-1 and not val('activeTest'),(mode,events,prop)
             results['nav_'+mode]=[want,val('navSent')]
             proc.check_all()
+        for mode,action,want in [('full',16,2),('partial_bench',17,2),('long_usb',18,2),('bad_gpx',18,2),
+                                  ('oversize',18,2),('no_gps_data',18,2),('zero',18,2),('drop',18,2),
+                                  ('ask_fails',16,2),('timeout',16,2),('lost_bench',16,-11),
+                                  ('cancel',16,3),('swipe',16,3),('blocked',17,-6),('stop_failure',18,-39)]:
+            calls.clear(); events.clear()
+            start(action)
+            assert val('runEngine')==10,(mode,prop)
+            if action!=18:
+                assert val('runW')==640 and val('runSurface')==2 and val('runFiles')==18
+                if mode not in ('timeout','ask_fails'): audio(4,1)
+            else: assert 'request' not in events
+            advance(180)
+            if mode in ('full','partial_bench'):
+                for i in range(20):
+                    assert len(calls)==i+1,(mode,i,calls,prop)
+                    if mode=='full' and val('runGPS')==1: fix(600000000+i*10)
+                    advance(1000 if 9<=i<=16 else 2000)
+                assert val('runBits')==((1<<20)-1)-(16 if mode=='partial_bench' else 0)
+                assert val('runMedia')==(4 if mode=='partial_bench' else 2)
+                assert val('runStep')==20 and calls[-1]=='' and val('runRelease')==1 and val('runClean')==1
+                if mode=='full':
+                    assert val('runGPS')==2 and val('runBest')>=2 and val('runChanges')>=1,prop
+                else: assert 'gps_on' not in events
+            elif mode=='swipe':
+                layout(2); layout(4)
+            elif mode=='cancel': emit('cancelAsked')
+            elif mode=='lost_bench':
+                audio(6,0); advance(200)
+                assert events[-1]=='stopped' and len(calls)==1
+            elif mode=='blocked':
+                advance(48000)
+                assert len(calls)==2 and calls[-1]==''
+            else:
+                if mode=='zero': fix(0,0)
+                if mode=='drop': fix()
+                advance(20100)
+                if mode in ('timeout','ask_fails'):
+                    assert val('runMedia')==(-6 if mode=='timeout' else -5)
+                if mode=='stop_failure': assert val('runStop')==-1
+                if mode=='long_usb': assert val('runGPX')==1
+                if mode=='bad_gpx': assert val('runGPX')==-32
+                if mode=='oversize': assert val('runGPX')==-31
+                if mode in ('zero','drop','no_gps_data'):
+                    assert val('runGPS')=={'zero':-37,'drop':-38,'no_gps_data':-35}[mode],prop
+            assert val('runState')==want and not val('activeTest'),(mode,events,prop)
+            if action!=17: assert events.count('gps_off')==events.count('gps_on')==1
+            results['bench_'+mode]=[want,val('runMedia'),val('runGPS'),val('runGPX'),val('runBits')]
+            proc.check_all()
+        mode='late_fix'
+        events.clear(); calls.clear()
+        start(14); fix(); advance(500); fix(); advance(500); audio(4,1); advance(300)
+        assert calls==[2]
+        fix(); advance(4100)
+        assert val('navState')==-35 and calls==[2,''] and not val('activeTest'),(events,prop)
+        results['nav_late_fix']=[val('navState')]
     return results
 
 if __name__=='__main__':
@@ -484,6 +557,7 @@ if __name__=='__main__':
     assert hashlib.sha256(archive.read_bytes()).hexdigest()==app['sha256']
     with tempfile.TemporaryDirectory() as tmp, ZipFile(archive) as z:
         assert z.testzip() is None
+        for i in range(1,4): assert z.read('dist%d.png'%i)==(BUILD/'pkg'/('dist%d.png'%i)).read_bytes()
         for i in range(5): assert z.read('nav%d.png'%i)==(BUILD/'pkg'/('nav%d.png'%i)).read_bytes()
         for f in (EXE,'blue.png','orange.png','map.png','qml/main.qml','qml/Viewport.js','ManifestFile.ini'):
             assert z.read(f)==(BUILD/'pkg'/f).read_bytes()

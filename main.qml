@@ -12,6 +12,95 @@ Item {
     property int layoutState: 0
     property int nativeReady: 0
     property int activeTest: 0
+    property bool benchPage: false
+    property int runState: 0
+    property int runMode: 0
+    property int runStep: 0
+    property int runSec: 0
+    property int runBits: 0
+    property int runClean: 0
+    property int runRelease: 0
+    property int runStop: 0
+    property int runFocus: -1
+    property int runGap: 0
+    property int runDelay: 0
+    property int runFirst: -1
+    property int runCount: 0
+    property int runGood: 0
+    property int runChanges: 0
+    property int runHits: 0
+    property int runBest: 0
+    property int runApi: -1
+    property int runW: 0
+    property int runH: 0
+    property int runQt: -1
+    property int runSurface: 0
+    property int runFiles: 0
+    property int runGPS: 0
+    property int runMedia: 0
+    property int runEngine: 0
+    property int runGPX: 0
+    property int runSeen: 0
+    property int runNo: 0
+    property int previousRun: 0
+    property var past: []
+    property bool testing: activeTest>=16
+    property bool showFrame: testing && runMedia===1 && runStep>0
+    property string runArt: runStep<=2?"":runStep<=9?"nav"+[0,1,2,4,3,2,2][runStep-3]:runStep<=17?"step"+(runStep-9):"dist"+(runStep-17)
+    property string frameTitle: runStep<=2?"Text   T"+runStep:runStep<=9?"Pil   P"+(runStep-2):runStep<=17?"Karta   M"+(runStep-9):"Avstånd   D"+(runStep-17)
+    function hitsIn(start,len) {
+        var n=0
+        for(var i=0;i<len;i++) if(runBits & (1<<(start+i))) n++
+        return n
+    }
+    function answer(r) { return r<0?"Fel":r===2?"Övertaget":r===1?"OK":"–" }
+    function gpsStatus() {
+        if(runGPS===-33) return "API saknas"
+        if(runGPS===-34) return "Start nekad"
+        if(runGPS===-35) return "Tyst"
+        if(runGPS===-37) return "Bara nollor"
+        if(runGPS===-38) return "Avbrott"
+        if(runGPS===1 && !testing) return "Avbrutet"
+        return runGPS===2?"Svar":runGPS===1?"Mäter":"–"
+    }
+    function rowsNow() {
+        var noDisplay=runMode===18, noGPS=runMode===17
+        var route=runGPX===1?"Läst":runGPX===-30?"Ingen fil":runGPX===-31?"Läsfel":runGPX===-32?"Ogiltig":"–"
+        var focusText=runFocus>=0?runFocus+" ms":runMedia===-2?"API saknas":runMedia===-5?"Nekat":runMedia===-6?"Tidsgräns":"–"
+        return [
+            runEngine+"/10   ·   "+(noDisplay?"Endast GPS":runFiles+"/18 bildsteg"),
+            noDisplay?"–":(runSurface===2?runW+" × "+runH:"Kod "+runSurface)+"   ·   Qt "+(runQt<0?"?":runQt)+"   ·   API "+(runApi<0?"–":hitsInMask(runApi)+"/4"),
+            noDisplay?"–":focusText+"   ·   "+(runMedia===-11?"Förlorat":"Försening "+runDelay+" ms"),
+            noDisplay?"–":"T "+hitsIn(0,2)+"/2    P "+hitsIn(2,7)+"/7    M "+hitsIn(9,8)+"/8    D "+hitsIn(17,3)+"/3",
+            noGPS?"–":gpsStatus()+"   ·   "+runCount+" svar   ·   "+runGood+" med värden",
+            noGPS || runFirst<0?"–":runFirst+" ms   ·   "+runGap+" ms   ·   "+runChanges+" ändr.",
+            noGPS?"–":route+(runGPX===1?"   ·   "+runHits+" träffar   ·   "+runBest+" i följd":"   ·   Fil är valfri"),
+            "Bild "+answer(runClean)+"   ·   Ljud "+answer(runRelease)+"   ·   GPS "+answer(runStop)
+        ]
+    }
+    function hitsInMask(x) { return (x&1)+((x>>1)&1)+((x>>2)&1)+((x>>3)&1) }
+    function guidance() {
+        if(runStop<0 || runClean<0 || runRelease<0) return "Stäng appen och kontrollera ljudkällan."
+        if(runState===3) return "Avbrutet. Delresultaten visas nedan."
+        if(runState<0) return runState===-11?"Ljudkällan byttes. Testet avbröts.":"Avbrutet med kod "+runState
+        if(runEngine<10) return "Ruttkontroll misslyckades. Använd inte spåret."
+        if(runMedia<0) return "Prova Bara bild med CarPlay frånkopplat."
+        if(runMedia===4) return "Minst ett bildanrop misslyckades."
+        if(runGPS<0) return "GPS-testet gav kod "+runGPS+". Se raden GPS."
+        if(runGPX===1 && runBest<2) return "För få GPS-träffar i följd på spåret."
+        return runMode===18?"GPS-svar bekräftar inte en giltig position.":"Markera nedan vad som faktiskt syntes."
+    }
+    function currentRun() {
+        return {num:runNo,rows:rowsNow(),mode:runMode,observed:runSeen,sec:runSec,
+                caption:guidance(),state:runState,alert:runState!==2 || runStop<0 || runClean<0 || runRelease<0 || runGPS<0 || runMedia<0 || runMedia===4 || runEngine<10}
+    }
+    property var summary: previousRun>0 && past.length>=previousRun?past[previousRun-1]:currentRun()
+    function prepareRun(which) {
+        previousRun=0
+        if(runNo>0) past=[currentRun()].concat(past.slice(0,2))
+        runNo++; runMode=which; runSeen=0
+    }
+    function cycleReports() { previousRun=previousRun>=past.length?0:previousRun+1 }
     property bool navPage: true
     property int navMode: 0
     property int navState: 0
@@ -232,7 +321,8 @@ Item {
         if(!confirm || !ready || busy) return
         var mode=confirm
         confirm=0; note=""
-        if(mode===4) {
+        if(mode>=16) { prepareRun(mode); testAsked(mode) }
+        else if(mode===4) {
             videoResult="Ej körd"; reference="–"; videoTouches=0; mini=false; area=true; v1="-"; v2="-"; v3="-"
             seen=0; r0="–"; r1="–"; r2="–"
             resultA=0; accepted=0; granted=0; cleanup=0; returned=0
@@ -329,18 +419,25 @@ Item {
         Item {
             anchors.fill: parent; visible: !movie
         Image { x: 18; y: 12; width: 58; height: 58; source: "../icon.png" }
-        Text { x: 90; y: 11; text: navPage?"Pontus Maps":"‹   Till navigation"; color: ink; font.bold: true; font.pixelSize: 26 }
-        Text { x: 90; y: 44; text: "IHU 3.0    /    0.4.0    /    PARKERAT TEST"; color: muted; font.pixelSize: 15 }
-        MouseArea { x: 0; y: 0; width: 335; height: 80; enabled: ready && !busy && !navPage; onClicked: navPage=true }
+        Text { x: 90; y: 11; text: benchPage?"‹   Biltest":navPage?"Pontus Maps":"‹   Till navigation"; color: ink; font.bold: true; font.pixelSize: 26 }
+        Text { x: 90; y: 44; text: "IHU 3.0    /    0.5.0    /    PARKERAT TEST"; color: muted; font.pixelSize: 15 }
+        MouseArea { x: 0; y: 0; width: 335; height: 80; enabled: ready && !busy && (!navPage || benchPage); onClicked: { navPage=true; benchPage=false } }
+        Rectangle {
+            visible: ready && navPage && !benchPage && !busy
+            x: panel.width-363; y: 12; width: 132; height: 58; radius: 9; color: accent
+            Text { anchors.centerIn: parent; text: "Biltest"; color: "#071820"; font.pixelSize: 21; font.bold: true }
+            MouseArea { anchors.fill: parent; onClicked: benchPage=true }
+        }
         Rectangle {
             x: panel.width-222; y: 12; width: 204; height: 58; radius: 9
-            color: busy?amber:accent
-            Text { anchors.centerIn: parent; font.pixelSize: 21; font.bold: true; color: "#071820"
-                text: busy?"Stoppa":layoutState===3?"Helskärm":ready?(navPage?"Tester":"Kör serien"):"Väntar" }
+            color: busy?amber:navPage && !benchPage?"#23485c":accent
+            Text { anchors.centerIn: parent; font.pixelSize: 21; font.bold: true; color: navPage && !busy && !benchPage?ink:"#071820"
+                text: busy?"Stoppa":layoutState===3?"Helskärm":ready?(benchPage?(past.length?(previousRun===past.length?"Senaste":"Visa #"+(runNo-previousRun-1)):"Tillbaka"):navPage?"Tester":"Kör serien"):"Väntar" }
             MouseArea { anchors.fill: parent
                 onClicked: {
                     if(busy) unit.halt("Avbrutet. Kör om valfritt test.")
                     else if(layoutState===3) unit.fullScreenAsked()
+                    else if(ready && benchPage) { if(past.length) cycleReports(); else benchPage=false }
                     else if(ready && navPage) navPage=false
                     else if(ready) confirm=4
                 }
@@ -434,7 +531,7 @@ Item {
                 text: "Markera vad du såg under A. Ta ett foto innan du stänger appen.\n"+safeWidth+" × "+safeHeight+"   ·   Vybyten "+leaves+" ut, "+returns+" tillbaka" }
         }
         Item {
-            x: 18; y: 88; width: panel.width-36; visible: ready && navPage
+            x: 18; y: 88; width: panel.width-36; visible: ready && navPage && !benchPage
             Rectangle {
                 width: parent.width; height: 224; radius: 16; color: "#0d2b40"
                 Image { x: 12; y: 19; width: 170; height: 170
@@ -476,6 +573,67 @@ Item {
             Text { y: 608; width: parent.width; wrapMode: Text.Wrap; color: muted; font.pixelSize: 17
                 text: "Endast parkerat. Musik kan pausas. Pilarna följer spårets form. Ingen koppling till Apple Kartor." }
         }
+        Item {
+            visible: ready && benchPage; x: 18; y: 87; width: panel.width-36
+            property int lineH: panel.height>=800?43:37
+            id: bench
+            Row {
+                spacing: 9
+                Repeater {
+                    model: 3
+                    Rectangle {
+                        width: (bench.width-18)/3; height: 58; radius: 9
+                        color: busy?"#1a3041":index?"#23485c":accent
+                        Text { anchors.centerIn: parent; text: ["Kör hela testet","Bara bild","GPS + GPX"][index]
+                            color: busy?muted:index?ink:"#071820"; font.pixelSize: 20; font.bold: true }
+                        MouseArea { anchors.fill: parent; enabled: !busy; onClicked: confirm=16+index }
+                    }
+                }
+            }
+            Rectangle {
+                y: 69; width: parent.width; height: 103; color: "#123049"; radius: 12
+                Image { x: 8; y: 8; width: 87; height: 87; visible: showFrame && runArt!==""; source: visible?"../"+runArt+".png":"" }
+                Text { x: 18; y: 32; visible: !showFrame || runArt===""; font.pixelSize: 27; font.bold: true; color: accent
+                    text: !runNo?"01":testing?runSec+" s":"#"+summary.num }
+                Text { x: 110; y: 13; font.pixelSize: 22; font.bold: true; color: ink
+                    text: !runNo?"Biltest   /   ca 35 sekunder":testing?(showFrame?frameTitle+"    ·    "+runStep+"/20":runGPS===1?"Mäter GPS":"Förbereder"):
+                            (summary.mode===16?"Hela testet":summary.mode===17?"Bild":"GPS")+"   ·   "+summary.sec+" s"+(previousRun?"   ·   Historik":"   ·   Senaste") }
+                Text { x: 110; y: 49; width: parent.width-126; wrapMode: Text.Wrap; font.pixelSize: 18
+                    color: testing || !runNo?muted:summary.alert?amber:accent
+                    text: !runNo?"Ingen USB behövs. Välj Visa nuvarande media i förardisplayen.":testing?(showFrame?"Jämför med rutan mellan mätarna.":"Positioner och rutter sparas inte."):summary.caption }
+            }
+            Repeater {
+                model: ["Självtest","Bildyta","Ljudfokus","Godkända anrop","GPS","Första / längsta paus","GPX / GPS","Avslut"]
+                Rectangle {
+                    y: 182+index*bench.lineH; width: bench.width; height: bench.lineH-2; radius: 5
+                    color: index%2?"#102131":"#142838"
+                    Text { x: 13; anchors.verticalCenter: parent.verticalCenter; text: modelData; color: muted; font.pixelSize: 17 }
+                    Text { x: 210; width: parent.width-220; anchors.verticalCenter: parent.verticalCenter
+                        text: runNo?summary.rows[index]:["Spår, svängar och GPS-format","Storlek och grafikstöd","Svarstid och försenade bilder","Text, pilar, karta och avstånd","Svar under 20 sekunder","Svarstider och ändrade värden","Valfri Pontus.gpx från USB","Bild, ljud och GPS"][index]
+                        color: ink; font.pixelSize: 18; elide: Text.ElideRight }
+                }
+            }
+            Item {
+                y: 190+8*bench.lineH; width: parent.width
+                Text { color: accent; font.pixelSize: 18; text: "Vad syntes mellan mätarna?" }
+                Row {
+                    y: 30; spacing: 7
+                    Repeater {
+                        model: ["Inget","Text","Pilar","Karta","Avstånd"]
+                        Rectangle {
+                            width: (bench.width-28)/5; height: 52; radius: 8
+                            property bool selected: (summary.observed & (1<<index))!==0
+                            color: selected?accent:"#213c51"
+                            Text { anchors.centerIn: parent; text: modelData; font.pixelSize: 18; color: parent.selected?"#071820":ink }
+                            MouseArea { anchors.fill: parent; enabled: !busy && runNo>0 && !previousRun && runMode!==18
+                                onClicked: runSeen=index===0?(runSeen===1?0:1):((runSeen&30)^(1<<index)) }
+                        }
+                    }
+                }
+                Text { y: 94; width: parent.width; color: muted; font.pixelSize: 16; wrapMode: Text.Wrap
+                    text: "T = text   ·   P = pilar   ·   M = karta   ·   D = avstånd. Anrop bekräftar inte visning. De fyra senaste körningarna finns kvar tills appen stängs." }
+            }
+        }
         }
         Rectangle {
             anchors.fill: parent; visible: confirm!==0; color: "#0c1e2b"
@@ -483,10 +641,12 @@ Item {
             Column {
                 x: 44; y: panel.height/2-166; width: panel.width-88; spacing: 19
                 Text { text: "Står bilen parkerad?"; color: ink; font.pixelSize: 30; font.bold: true }
-                Text { text: ["","A    Egen mediakälla","B    Förardisplay","C    Pektest","B   Mätning   /   A   Format   /   C   Video och tryck","B    Separat testbild","A    Åtta kartbilder","C    Lokal H.264-video","D    Testton","","A    Tre bildformat","B    Läs instrumenttyp och vy","Demo    /    30 sekunder","GPX    /    Uppspelning","GPX    /    Bilens GPS","Bilens GPS    /    15 sekunder"][confirm]
+                Text { text: ["","A    Egen mediakälla","B    Förardisplay","C    Pektest","B   Mätning   /   A   Format   /   C   Video och tryck","B    Separat testbild","A    Åtta kartbilder","C    Lokal H.264-video","D    Testton","","A    Tre bildformat","B    Läs instrumenttyp och vy","Demo    /    30 sekunder","GPX    /    Uppspelning","GPX    /    Bilens GPS","Bilens GPS    /    15 sekunder","Biltest    /    ca 35 sekunder","Bildserien    /    ca 35 sekunder","GPS och rutt    /    20 sekunder"][confirm]
                     color: accent; font.pixelSize: 20; font.bold: true }
                 Text { width: parent.width; height: 133; color: muted; font.pixelSize: 20; wrapMode: Text.Wrap
-                    text: (confirm===12?"Fiktiv rutt utan GPS. ":confirm===13?"Spelar upp Pontus.gpx från USB utan GPS. ":confirm===14?"Använder bilens GPS och Pontus.gpx lokalt i högst två minuter. Bara för test. ":confirm===15?"Räknar GPS-svar lokalt utan att spara positionen. ":"")+
+                    text: (confirm===16 || confirm===17?"20 teststeg i mediarutan. Musik kan pausas. Titta mellan mätarna. ":"")+
+                        (confirm===16 || confirm===18?"GPS och eventuell Pontus.gpx läses lokalt. ":"")+
+                        (confirm===12?"Fiktiv rutt utan GPS. ":confirm===13?"Spelar upp Pontus.gpx från USB utan GPS. ":confirm===14?"Använder bilens GPS och Pontus.gpx lokalt i högst två minuter. Bara för test. ":confirm===15?"Räknar GPS-svar lokalt utan att spara positionen. ":"")+
                         (confirm>=12 && confirm<=14?"Titta mellan mätarna. Musiken kan pausas. Avsluta före körning. ":"")+
                         (confirm===2 || confirm===4?"B öppnar och mäter den andra bildytan. ":"")+
                         (confirm===1?"A kan pausa ljudet. Titta mellan mätarna efter text och två omslag. ":"")+

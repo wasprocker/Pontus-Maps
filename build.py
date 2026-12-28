@@ -101,8 +101,8 @@ def publish_folder():
     repo.mkdir(exist_ok=True)
     index=repo/'spappstore.json'
     index.write_text(json.dumps(dict(format=1,name="Pontus Maps",discoverable=False,apps=[])),encoding='utf-8')
-    tool('add',repo,pkg,'--summary','IHU 3.0 parked prototype. Turn arrows in Now Playing, GPX replay and experimental vehicle GPS. No CarPlay route import.')
-    for version in ('0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
+    tool('add',repo,pkg,'--summary','Parked IHU 3.0 display and GPS suite. Compare text, turn arrows, map and distance cards. GPX optional. No CarPlay route import.')
+    for version in ('0.4.0','0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
         old=root/'packages'/('0x000000B8-'+version+'.zip')
         if old.exists():
             tool('add',repo,old,'--older','--version',version,'--ihu','3.0')

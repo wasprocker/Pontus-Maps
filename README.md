@@ -10,13 +10,25 @@ Lägg till `wasprocker/Pontus-Maps` manuellt i Homebrew under Repositories. Väl
 
 Det finns ingen automatisk kontroll av hastighet eller växelläge. Avsluta före körning. Avbryt direkt om instrumenten beter sig oväntat.
 
-### Version 0.4.0
+### Biltest i 0.5.0
+
+Välj **Visa nuvarande media** i förardisplayen. Öppna Pontus Maps i helskärm och tryck **Biltest → Kör hela testet → Parkerad, kör**. Första gången rekommenderas utan andra projektionsappar. Räkna med 35 sekunder. Musik kan pausas. Du behöver varken telefon, USB-minne eller fabriksnavigation.
+
+* Självtestet använder egna provdata för tio kontroller av spår, avstånd, svängar, GPS-format och tvetydiga positioner.
+* Appen mäter den andra bildytan och räknar Qt-skärmar. Den begär mediarutan och mäter svarstid. Den ritar aldrig direkt i instrumentens bildminne.
+* T1–T2 är enbart text. P1–P7 visar fem olika pilar och målsymboler, sedan samma högersväng med 120 respektive 60 meter. M1–M8 visar en serie kartbilder. D1–D3 innehåller egna avståndssiffror i bilden, 300, 150 och 50. Titta efter skillnaden mellan vad som syntes och vad Sensus godkände.
+* GPS mäts parallellt i 20 sekunder. Antal svar, avlästa värdepar, ändringar och svarstider visas. Tider inkluderar appens avläsningsintervall. Ett identiskt upprepat värde kan vara en parkerad bil eller ett gammalt svar. Med en egen Pontus.gpx visas även träffar på spåret och längsta följden. Testbilderna är alltid fiktiva.
+* Om GPS saknas fortsätter bilddelen. Om ljudfokus nekas fortsätter GPS-delen. Vid förlorat fokus, vybyte eller Stopp avbryts serien. Kontrollera alltid bild och ljud efteråt. OK betyder att en begäran accepterades.
+* Markera allt som syntes och fotografera resultatet. Kör **Bara bild** för att jämföra med en annan ljudkälla eller **GPS + GPX** utan att begära mediarutan. Bläddra med knappen uppe till höger. De fyra senaste rapporterna finns i minnet medan appen är öppen. Inga koordinater eller filer ingår i rapporten.
+* Video, pektest, ljudton och läsning av instrumentinställningar finns kvar under **Tester**. De ingår inte i Biltest. Biltest mäter inte en CarPlay-session.
+
+### Separata navigationsprov
 
 Välj **Visa nuvarande media** i förardisplayen. Stäng andra projektionsappar. Ljudet kan pausas. Välj din vanliga ljudkälla igen vid behov.
 
 1. **Visa demo** kör en fiktiv sträcka på 540 meter i 30 sekunder. Leta efter högerpil, vänsterpil och mål mellan mätarna. Siffran för skickade bilder visar bara att Sensus godkänt begäran.
 2. **Läs GPS** räknar svar och koordinatpar som inte är helt noll i 15 sekunder. Det visar att data finns, inte att bilen har en giltig position. Ingen mediaruta begärs.
-3. **Spela upp** läser `Pontus.gpx` i roten på ett USB-minne och spelar upp rutten på en minut utan GPS. Appen söker i UH0–UH9, USB0–USB9 och sedan i sin egen data-mapp. Sökvägar och GPS-gränssnitt återstår att bekräfta i bilen.
+3. **Spela upp** läser `Pontus.gpx` i roten på ett USB-minne och spelar upp rutten på en minut utan GPS. Appen söker i UH0–UH9, USB0–USB9, övriga UH-volymer och sedan i sin egen data-mapp. Sökvägar och GPS-gränssnitt återstår att bekräfta i bilen.
 4. **Matcha** läser samma fil och begär bilens GPS i högst två minuter. Prova parkerad nära en enkel del av spåret. Två mätningar nära spåret krävs före visning. Appen avslutar vid förlorad matchning, uteblivna uppdateringar eller byte av vy. Den sparar inga rutter eller koordinater på disk och använder inget nätverk.
 
 Använd ett enkelt GPX-spår med en enda trkseg eller en rte, UTF-8, vanliga lat/lon i decimalgrader, högst 512 KiB, 3 000 punkter, 20 m–100 km totalt, högst 2 km mellan punkterna. XML-kommentarer, DTD, CDATA och prefix på GPX-taggar stöds inte. Punkter närmare än en meter filtreras bort. Avstånd och pilar bygger på spårets geometri. Kurvor kan ge falska svängar och vägskäl kan missas. Ingen vägdatabas eller omräkning. GPS-formatet är experimentellt. En unik tolkning inom 30 m från spåret krävs. En gammal position som upprepas kan inte skiljas från en parkerad bil. Använd aldrig för körning.

@@ -1,10 +1,32 @@
 #pragma once
 #include "course.h"
 static Course course;
+// An IHU USB volume can have a longer name than UH0. Only inspect the
+// requested file in the volume root, never subdirectories or other files.
+static bool mountedRoute(wchar_t *file) {
+    WIN32_FIND_DATAW entry;
+    HANDLE h=FindFirstFileW(L"\\UH*",&entry);
+    if(h==INVALID_HANDLE_VALUE) return false;
+    bool found=false;
+    int limit=32;
+    do {
+        if(!(entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+        wchar_t *v=entry.cFileName;
+        if(v[0]!='U' || v[1]!='H') continue;
+        int j=2;
+        while(j<64 && v[j] && v[j]!='\\' && v[j]!='/' && v[j]!=':') ++j;
+        if(j>=64 || v[j]) continue;
+        wsprintfW(file,L"\\%s\\Pontus.gpx",v);
+        if(ihu_file_exists(file)) { found=true; break; }
+    } while(--limit && FindNextFileW(h,&entry));
+    FindClose(h);
+    return found;
+}
 static int loadCourse() {
     wchar_t file[300];
-    for(int i=0;i<=20;i++) {
-        if(i==20) wsprintfW(file,L"%sdata\\Pontus.gpx",g_base);
+    for(int i=0;i<=21;i++) {
+        if(i==20) { if(!mountedRoute(file)) continue; }
+        else if(i==21) wsprintfW(file,L"%sdata\\Pontus.gpx",g_base);
         else wsprintfW(file,i<10?L"\\UH%d\\Pontus.gpx":L"\\USB%d\\Pontus.gpx",i%10);
         if(!ihu_file_exists(file)) continue;
         HANDLE h=CreateFileW(file,GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);

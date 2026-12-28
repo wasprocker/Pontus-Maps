@@ -80,6 +80,54 @@ snapshot('compact')
 layout(4)
 snapshot('start')
 assert get('navPage')
+click(450,40)
+assert get('benchPage')
+snapshot('bench')
+def bench_begin(action):
+    begin([120,365,605][action-16],111,action)
+    assert asked.pop()==action
+    p('activeTest',action); p('runState',1); p('runStep',0)
+    assert get('busy')
+bench_begin(16)
+p('runEngine',10); p('runFiles',18); p('runMedia',1); p('runGPS',1)
+p('runQt',1); p('runSurface',2); p('runW',640); p('runH',480); p('runApi',15)
+p('runGPX',-30); p('runFocus',130)
+for i in range(1,21):
+    p('runStep',i); p('runBits',(1<<i)-1)
+    QTest.qWait(26)
+    assert get('showFrame')
+    if i==12: snapshot('maps')
+    if i==18: snapshot('distance')
+click(365,111)
+assert not get('confirm')
+p('runGPS',2); p('runGood',16); p('runCount',16); p('runFirst',130)
+p('runGap',1100); p('runMedia',2); p('runSec',33)
+p('runStop',1); p('runClean',1); p('runRelease',1); p('runState',2); p('activeTest',0)
+click(85,670)
+assert get('runSeen')==1,get('runSeen')
+for x in [220,380,510,660]: click(x,670)
+assert get('runSeen')==30,get('runSeen')
+snapshot('bench-result')
+bench_begin(18)
+p('runMedia',0); p('runGPS',-33); p('runState',2); p('activeTest',0)
+click(630,40)
+assert get('previousRun')==1 and get('runSeen')==0
+summary=get('summary')
+assert (summary.toVariant() if hasattr(summary,'toVariant') else summary)['observed']==30
+click(630,40)
+assert get('previousRun')==0
+for action in [17,16,18]:
+    bench_begin(action)
+    if action==16:
+        p('changingView',1); p('changingView',0)
+    else: click(630,40)
+    assert asked.pop()=='stop'
+    p('runState',3); p('activeTest',0)
+for i in [1,2,3,0]:
+    click(630,40)
+    assert get('previousRun')==i
+click(150,33)
+assert get('navPage') and not get('benchPage')
 for y,action in [(360,12),(440,15),(520,13),(600,14)]:
     begin(620,y,action)
     assert asked.pop()==action

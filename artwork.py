@@ -103,3 +103,16 @@ def render(pkg):
             pen.line([(109,180),(109,270)],line,62)
             pen.polygon([(109,335),(11,213),(207,213)],line)
         canvas.resize((200,200),Image.Resampling.LANCZOS).save(pkg/('nav%d.png'%i))
+
+    # A distance is part of the image itself. The DIM may truncate text.
+    for i,number in enumerate(('300','150','50'),1):
+        canvas=Image.new("RGB",(400,400),"#0d2b40")
+        pen=ImageDraw.Draw(canvas)
+        pen.polygon([(34,74),(244,74),(244,15),(366,108),(244,197),(244,142),(34,142)],mint)
+        for j,ch in enumerate(number):
+            dx=200-60*len(number)+14+j*120
+            bits='1111110' if ch=='0' else digits[int(ch)]
+            for bit,(l,t,r,b) in zip(bits,bars):
+                if bit=='1':
+                    pen.rectangle((dx+2*l,217+2*t,dx+2*r,217+2*b),fill='#ffffff')
+        canvas.resize((200,200),Image.Resampling.LANCZOS).save(pkg/('dist%d.png'%i))

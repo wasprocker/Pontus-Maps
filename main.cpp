@@ -124,6 +124,7 @@ typedef void *(*Instance)();
 typedef void (*Init)(void *);
 typedef int (*Send)(const void *,const DimText *,const DimText *,const DimText *,const DimText *,const DimText *);
 #include "navigation.h"
+#include "bench.h"
 class DisplayTest : public QObject {
     QObject *root;
     void *dim;
@@ -136,11 +137,112 @@ class DisplayTest : public QObject {
     Query request,release,stopped;
     Second preview;
     wchar_t secondPath[288];
-    char files[18][260];
+    char files[21][260];
     unsigned navTick,navSeen,navFresh,navFocus,navGood;
     int navFormat;
     double navAt;
     bool navHasFix;
+    Bench suite;
+    void startBench() {
+        memset(&suite,0,sizeof suite);
+        prop("runState",1); prop("runStep",0); prop("runBits",0); prop("runSec",0);
+        prop("runClean",0); prop("runRelease",0); prop("runStop",0); prop("runFocus",-1);
+        prop("runGap",0); prop("runDelay",0); prop("runFirst",-1); prop("runCount",0);
+        prop("runGood",0); prop("runChanges",0); prop("runHits",0); prop("runBest",0);
+        prop("runApi",-1); prop("runW",0); prop("runH",0); prop("runQt",-1);
+        prop("runSurface",0); prop("runFiles",0); prop("runGPS",0); prop("runMedia",0);
+        prop("runEngine",checkEngine(course));
+        memset(&course,0,sizeof course);
+        if(mode!=18) {
+            int w=0,h=0,api=-1;
+            int rc=querySecondary(w,h,api);
+            prop("runSurface",rc); prop("runW",w); prop("runH",h);
+            prop("runApi",api); prop("runQt",preview.screenCount());
+            int count=0;
+            for(int i=0;i<Bench::frames;i++) {
+                int id=Bench::art(i);
+                if(id>=0 && files[id][0]) ++count;
+            }
+            prop("runFiles",count);
+            suite.media=openMedia()?1:-2;
+        }
+        if(mode!=17) {
+            suite.gpx=loadCourse();
+            suite.gps=Position::start();
+        }
+        prop("runGPX",suite.gpx);
+        prop("runGPS",suite.gps);
+        began=GetTickCount();
+        timer=startTimer(100,Qt::CoarseTimer);
+        if(!timer) { finish(-1); return; }
+        if(suite.media==1) {
+            __atomic_store_n(&focus,0,__ATOMIC_RELEASE);
+            requested=(request(audio)&255)!=0;
+            if(!requested) suite.media=-5;
+        }
+        prop("runMedia",suite.media);
+    }
+    void benchStep(unsigned ms) {
+        prop("runSec",(int)(ms/1000));
+        if(ms>=47000) { finish(-6); return; }
+        if(suite.gps==1) {
+            unsigned n=0; int a=0,b=0;
+            if(Position::snapshot(a,b,n) && n!=suite.seq) {
+                suite.observe(a,b,n,ms);
+                prop("runFirst",(int)suite.first); prop("runCount",(int)n);
+                prop("runGood",(int)suite.values); prop("runChanges",(int)suite.changes);
+                prop("runHits",suite.hits); prop("runBest",suite.best);
+            }
+            unsigned age=ms-suite.latest;
+            prop("runGap",(int)(age>suite.gap?age:suite.gap));
+            if(ms>=20000) {
+                suite.gps=!suite.seq?-35:!suite.values?-37:age>3500?-38:2;
+                prop("runGPS",suite.gps);
+                if(!Position::stop()) { prop("runStop",-1); finish(-39); return; }
+                prop("runStop",1);
+            }
+        }
+        if(requested && owns && focusStatus()!=1) { prop("runMedia",-11); finish(-11); return; }
+        if(suite.media==1 && !owns) {
+            int status=focusStatus();
+            if(status<0 || ms>=3000) {
+                suite.media=status<0?-5:-6;
+                prop("runMedia",suite.media);
+                if(requested && status>=0) prop("runRelease",(release(audio)&255)?1:-1);
+                requested=false;
+            } else if(status==1) {
+                owns=true;
+                prop("runFocus",(int)ms);
+            }
+        }
+        if(owns && suite.media==1) {
+            unsigned delta=ms-suite.stamp;
+            if(suite.index && delta<Bench::interval(suite.index-1)) return;
+            if(suite.index) {
+                unsigned delay=delta-Bench::interval(suite.index-1);
+                if(delay>suite.cadence) { suite.cadence=delay; prop("runDelay",(int)delay); }
+            }
+            if(suite.index>=Bench::frames) {
+                suite.media=suite.accepted==((1<<Bench::frames)-1)?2:4;
+                prop("runMedia",suite.media);
+            } else {
+                int i=suite.index++,id=Bench::art(i);
+                suite.stamp=ms;
+                prop("runStep",i+1);
+                if(id>=0 && !files[id][0]) return;
+                DimText a=field("Pontus Maps"),b=field("DISPLAY TEST"),c=field("Parked only");
+                DimText d=field(Bench::label(i)),path=field(id<0?"":files[id]);
+                if(focusStatus()!=1) { prop("runMedia",-11); finish(-11); return; }
+                if(send(dim,&a,&b,&c,&d,&path)&255) {
+                    sent++;
+                    suite.accepted|=1<<i;
+                    prop("runBits",suite.accepted);
+                }
+                return;
+            }
+        }
+        if(suite.media!=1 && suite.gps!=1) finish(2);
+    }
     void startNav() {
         navTick=navSeen=navFresh=navFocus=navGood=0;
         navAt=0; navHasFix=false; navFormat=0;
@@ -155,7 +257,7 @@ class DisplayTest : public QObject {
         }
         if(mode!=15) {
             prop("navTotal",(int)(course.total()+.5));
-            for(int i=13;i<18;i++) if(!files[i][0]) { finish(-4); return; }
+            for(int i=13;i<21;i++) if(!files[i][0]) { finish(-4); return; }
             if(!openMedia()) { finish(-2); return; }
         }
         if(mode>=14) {
@@ -170,6 +272,8 @@ class DisplayTest : public QObject {
         if(requested && focusStatus()<0) { finish(owns?-11:-5); return; }
         if(mode>=14) {
             if(mode==14 && !requested && ms>=20000) { finish(navGood?-36:-35); return; }
+            if(mode==14 && requested && ms-navFresh>3500) { finish(-35); return; }
+            if(mode==14 && ms>=120000) { finish(5); return; }
             bool matched=false;
             unsigned seq=0; int a=0,b=0;
             if(Position::snapshot(a,b,seq) && seq!=navSeen) {
@@ -196,8 +300,6 @@ class DisplayTest : public QObject {
                 if(ms>=15000) finish(navGood?2:-35);
                 return;
             }
-            if(requested && ms-navFresh>3500) { finish(-35); return; }
-            if(ms>=120000) { finish(5); return; }
             if(!requested && !matched) {
                 return;
             }
@@ -302,12 +404,12 @@ class DisplayTest : public QObject {
             prop("toneError",testTone.error);
             state=-26;
         }
-        if(mode>=14 && Position::running) prop("navGPSStop",Position::stop()?1:-1);
-        if(owns && sent && focusStatus()==1) prop(mode>=12?"navCleanup":"cleanup",post(-1)?1:-1);
+        if(mode>=14 && Position::running) prop(mode>=16?"runStop":"navGPSStop",Position::stop()?1:-1);
+        if(owns && sent && focusStatus()==1) prop(mode>=16?"runClean":mode>=12?"navCleanup":"cleanup",post(-1)?1:-1);
         if(requested) {
             requested=false;
             int owner=focusStatus();
-            const char *key=mode>=12?"navRelease":mode==8?"toneReturn":"returned";
+            const char *key=mode>=16?"runRelease":mode>=12?"navRelease":mode==8?"toneReturn":"returned";
             // ReportStopped is an acknowledgement after revocation, not a release.
             if(owner<0 && owns) prop(key,(stopped(audio)&255)?2:-2);
             else if(owner>=0) prop(key,(release(audio)&255)?1:-1);
@@ -317,7 +419,8 @@ class DisplayTest : public QObject {
             prop("navIcon",-1);
             memset(&course,0,sizeof course);
         }
-        prop(mode>=12?"navState":mode==8?"toneState":mode==2 || mode==5 || mode==11?"resultB":"resultA",state);
+        if(mode>=16) memset(&suite,0,sizeof suite);
+        prop(mode>=16?"runState":mode>=12?"navState":mode==8?"toneState":mode==2 || mode==5 || mode==11?"resultB":"resultA",state);
         mode=0;
         prop("activeTest",0);
     }
@@ -325,6 +428,7 @@ protected:
     void timerEvent(QTimerEvent *) override {
         if(!timer) return;
         unsigned elapsed=GetTickCount()-began;
+        if(mode>=16) { benchStep(elapsed); return; }
         if(mode>=12) { navStep(elapsed); return; }
         if(mode==5 && last==1) {
             if(!preview.valid()) { prop("windowCode",-5); finish(-13); }
@@ -405,7 +509,7 @@ public:
         prop("installedMedia",installed);
         const wchar_t *names[]={L"blue.png",L"orange.png",L"step1.png",L"step2.png",L"step3.png",L"step4.png",
                                 L"step5.png",L"step6.png",L"step7.png",L"step8.png",L"area1.png",L"area2.png",L"area3.png",
-                                L"nav0.png",L"nav1.png",L"nav2.png",L"nav3.png",L"nav4.png"};
+                                L"nav0.png",L"nav1.png",L"nav2.png",L"nav3.png",L"nav4.png",L"dist1.png",L"dist2.png",L"dist3.png"};
         for(int i=0;i<18;i++) {
             files[i][0]=0;
             if(ihu_wcslen(dir)>240) continue;
@@ -420,9 +524,10 @@ public:
     }
     void stop() { if(mode) finish(3); }
     void run(int which) {
-        if(mode || (which!=1 && which!=2 && which!=5 && which!=6 && which!=8 && which!=10 && which!=11 && (which<12 || which>15))) return;
+        if(mode || (which!=1 && which!=2 && which!=5 && which!=6 && which!=8 && which!=10 && which!=11 && (which<12 || which>18))) return;
         mode=which; last=0; sent=0;
         prop("activeTest",mode);
+        if(mode>=16) { startBench(); return; }
         if(mode>=12) { startNav(); return; }
         bool media=mode!=2 && mode!=5 && mode!=11;
         if(mode==11) { prop("dimKind",-1); prop("dimView",-1); }
