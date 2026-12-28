@@ -6,17 +6,27 @@
     {
       "id": "0x000000B8",
       "name": "Pontus Maps",
-      "version": "0.3.1",
-      "versionCode": 301,
-      "summary": "IHU 3.0 parked test. Display layouts, manual test tone, local video in three sizes. No live CarPlay or navigation.",
+      "version": "0.3.2",
+      "versionCode": 302,
+      "summary": "IHU 3.0 parked test. Optional read-only DIM settings, short PCM buffers and local playback diagnostics. No live CarPlay or navigation.",
       "author": "wasprocker",
-      "url": "packages/0x000000B8-0.3.1.zip",
-      "size": 743776,
-      "sha256": "d97954c5109fab98b46143c1bba5dec2d6d4e81df0c0b3e7ee6cdac4747000e5",
+      "url": "packages/0x000000B8-0.3.2.zip",
+      "size": 745202,
+      "sha256": "94b04b0c285ca663b62a864a0c0ed722edc56bd6e26cf6ce4ea8ba5c14f89976",
       "ihu": [
         "3.0"
       ],
       "versions": [
+        {
+          "version": "0.3.1",
+          "versionCode": 301,
+          "url": "packages/0x000000B8-0.3.1.zip",
+          "size": 743776,
+          "sha256": "d97954c5109fab98b46143c1bba5dec2d6d4e81df0c0b3e7ee6cdac4747000e5",
+          "ihu": [
+            "3.0"
+          ]
+        },
         {
           "version": "0.3.0",
           "versionCode": 300,

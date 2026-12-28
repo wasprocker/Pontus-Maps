@@ -1,7 +1,7 @@
 {
   "scope": "Packaged ARM binary on simulated IHU 3.0. Simulated Qt, clock and display interfaces. No vehicle.",
-  "version": "0.3.1",
-  "package_sha256": "d97954c5109fab98b46143c1bba5dec2d6d4e81df0c0b3e7ee6cdac4747000e5",
+  "version": "0.3.2",
+  "package_sha256": "94b04b0c285ca663b62a864a0c0ed722edc56bd6e26cf6ce4ea8ba5c14f89976",
   "cases": {
     "B_missing": [
       -7,
@@ -246,6 +246,26 @@
       4,
       3
     ],
+    "read_raw_view": [
+      2,
+      7
+    ],
+    "read_blank_view": [
+      2,
+      0
+    ],
+    "read_no_reader": [
+      2,
+      -1
+    ],
+    "read_no_user_drop": [
+      2,
+      -1
+    ],
+    "read_denied": [
+      -1,
+      -1
+    ],
     "audio_no_wave": [
       -21,
       0,
@@ -258,7 +278,22 @@
     ],
     "audio_bad_open": [
       -23,
-      0,
+      44100,
+      1
+    ],
+    "audio_eleven": [
+      2,
+      44100,
+      1
+    ],
+    "audio_eleven_twice": [
+      -24,
+      44100,
+      1
+    ],
+    "audio_third_write": [
+      -25,
+      48000,
       1
     ],
     "audio_bad_prepare": [
