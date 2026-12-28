@@ -1,62 +1,147 @@
 {
   "scope": "Packaged ARM binary on simulated IHU 3.0. Simulated Qt, clock and display interfaces. No vehicle.",
-  "version": "0.1.0",
-  "package_sha256": "c120aede067338258b92408eda458ef45615ac9536fec4285c70336971874d9a",
+  "version": "0.1.1",
+  "package_sha256": "021f2deaf23948aaf30b1761fefbf96136a8075366355960da04d19082002679",
   "cases": {
+    "B_missing": [
+      -7,
+      0,
+      0
+    ],
+    "B_partial": [
+      -7,
+      0,
+      0
+    ],
+    "B_denied": [
+      -8,
+      0,
+      0
+    ],
+    "B_other": [
+      -9,
+      800,
+      480
+    ],
+    "B_normal": [
+      2,
+      640,
+      480
+    ],
+    "B_stop": [
+      3,
+      0,
+      0
+    ],
+    "B_hide": [
+      3,
+      0,
+      0
+    ],
     "A_missing": [
       -2,
       0,
-      0
-    ],
-    "A_refused": [
-      -3,
+      0,
       0,
       0
     ],
+    "A_no_audio": [
+      -2,
+      0,
+      0,
+      0,
+      0
+    ],
+    "A_no_listener": [
+      -2,
+      0,
+      0,
+      0,
+      0
+    ],
+    "A_ask_fails": [
+      -5,
+      0,
+      0,
+      0,
+      1
+    ],
+    "A_timeout": [
+      -6,
+      0,
+      0,
+      0,
+      1
+    ],
+    "A_denied": [
+      -5,
+      0,
+      0,
+      0,
+      1
+    ],
+    "A_early_stop": [
+      3,
+      0,
+      0,
+      0,
+      1
+    ],
+    "A_refused": [
+      -3,
+      1,
+      0,
+      0,
+      1
+    ],
     "A_normal": [
       2,
+      1,
       2,
+      1,
       1
     ],
     "A_reject_second": [
       -3,
       1,
+      1,
+      1,
       1
     ],
     "A_clear_error": [
       2,
+      1,
       2,
-      -1
+      -1,
+      1
     ],
     "A_stop": [
       3,
+      1,
+      1,
       1,
       1
     ],
     "A_hide": [
       3,
       1,
+      1,
+      1,
       1
     ],
-    "B_missing": [
+    "A_lost": [
+      -11,
+      1,
+      1,
+      0,
+      1
+    ],
+    "A_release_fails": [
       2,
+      1,
+      2,
+      1,
       -1
-    ],
-    "B_normal": [
-      2,
-      63
-    ],
-    "B_partial": [
-      2,
-      55
-    ],
-    "B_stop": [
-      3,
-      63
-    ],
-    "B_hide": [
-      3,
-      63
     ]
   }
 }

@@ -6,15 +6,27 @@
     {
       "id": "0x000000B8",
       "name": "Pontus Maps",
-      "version": "0.1.0",
-      "versionCode": 100,
-      "summary": "IHU 3.0 display experiment. Now Playing artwork test and local map preview. Parked use only. No live navigation.",
+      "version": "0.1.1",
+      "versionCode": 101,
+      "summary": "IHU 3.0 parked test. Measures the second display surface and requests media focus for artwork. No live navigation.",
       "author": "wasprocker",
-      "url": "packages/0x000000B8-0.1.0.zip",
-      "size": 143583,
-      "sha256": "c120aede067338258b92408eda458ef45615ac9536fec4285c70336971874d9a",
+      "url": "packages/0x000000B8-0.1.1.zip",
+      "size": 144340,
+      "sha256": "021f2deaf23948aaf30b1761fefbf96136a8075366355960da04d19082002679",
       "ihu": [
         "3.0"
+      ],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "versionCode": 100,
+          "url": "packages/0x000000B8-0.1.0.zip",
+          "size": 143583,
+          "sha256": "c120aede067338258b92408eda458ef45615ac9536fec4285c70336971874d9a",
+          "ihu": [
+            "3.0"
+          ]
+        }
       ]
     }
   ]
