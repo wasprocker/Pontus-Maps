@@ -63,3 +63,21 @@ def render(pkg):
         for bit,(l,t,r,b) in zip(digits[i],bars):
             if bit=='1': p.rectangle((47+l,34+t,47+r,34+b),fill=ink)
         tile.resize((200,200),Image.Resampling.LANCZOS).save(pkg/('step%d.png'%i))
+
+    # A full square followed by two equally sized landscape files with
+    # different amounts of text. Corner marks expose cropping or stretching.
+    for i,colour in enumerate(['#81ddff','#ffd06a','#6ceccc']):
+        w,h=(200,200) if not i else (640,480)
+        tile=im.resize((w,h),Image.Resampling.LANCZOS) if i else im.crop((160,0,1120,960)).resize((w,h),Image.Resampling.LANCZOS)
+        p=ImageDraw.Draw(tile)
+        p.rectangle((0,0,w-1,h-1),outline=colour,width=h//30)
+        for cx in (w//10,9*w//10):
+            for cy in (h//10,9*h//10):
+                r=h//20
+                p.ellipse((cx-r,cy-r,cx+r,cy+r),fill=colour)
+        scale=h//100
+        ox,oy=w//2-23*scale,h//2-37*scale
+        p.rounded_rectangle((ox-5*scale,oy-5*scale,ox+50*scale,oy+79*scale),radius=6*scale,fill=ink)
+        for bit,(l,t,r,b) in zip(digits[i+1],bars):
+            if bit=='1': p.rectangle((ox+l*scale,oy+t*scale,ox+r*scale,oy+b*scale),fill=colour)
+        tile.quantize(48).save(pkg/('area%d.png'%(i+1)))

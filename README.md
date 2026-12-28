@@ -10,22 +10,37 @@ Lägg till `wasprocker/Pontus-Maps` manuellt i Homebrew under Repositories. Väl
 
 Det finns ingen automatisk kontroll av hastighet eller växelläge. Avsluta före körning. Avbryt direkt om instrumenten beter sig oväntat.
 
-### Version 0.3.0
+### Version 0.3.1
 
-Testerna fungerar utan inkopplad iPhone. Kör med bilen parkerad. Håll uppsikt över instrumenten och avsluta före körning. Det här är inofficiella tester på IHU 3.0 med osäker kompatibilitet. Låt bilens ordinarie varningar gå först.
+Kör utan CarPlay till att börja med. Filmerna är avsiktligt ljudlösa. Bara knappen **Testton** spelar ljud.
 
-* **Visa B** körs endast separat. Appen mäter den andra bildytan och kontrollerar att Qt dessutom erbjuder exakt två skärmar med en separat sekundär skärm på 640 × 480. Om båda kontrollerna lyckas försöker den visa ett litet fönster med B och TEST i 2,5 sekunder. Appen gömmer fönstret vid stopp, vybyte eller förlorat skärmval. Kontrollera själv om något syns. Det går att ha 640 × 480 i GraphicsLib men bara en Qt-skärm. Fönstret kan då inte visas. Inga register eller gemensamma bildbuffertar skrivs. **Mät B** finns kvar utan fönster.
-* **Kör serien** mäter B, kör minikartan, försöker spela lokal video och testar pekytan. Avbrott vid vybyte, förlorat ljud eller fel i återställningen. Om serien avbryts kan resten köras separat.
-* **Minikarta** begär ljudfokus. I läget Visa nuvarande media ska du titta mellan mätarna efter M1–M4 (två sekunder vardera) och M5–M8 (en sekund vardera). Varje uppdatering har ett eget filnamn. Notera var bilderna eventuellt börjar släpa eller hoppas över. Markera vad som syntes. Räknaren avser accepterade anrop. **Text + bild** upprepar det ursprungliga testet med A0, A1 och A2.
-* **Ljud** kan pausa musiken. Bildrensning och återlämning av ljudet redovisas separat. Appen begär återlämning när den är klar. Om bilen redan tagit över kvitterar appen stoppet. En accepterad begäran garanterar inte att en tidigare källa spelar igen. Välj den själv vid behov. Om frigöringsfunktionen saknas avstår appen från att begära ljudet.
-* **Video** provar en sex sekunder lång, ljudlös film med en fiktiv rutt i 748 × 840. Tryck på kartan för att se omräknade koordinater. Spelaren kräver att bilens Qt har QtMultimedia och en användbar avkodare. Om de saknas kan du ändå köra pektestet. Tiden gäller spelarens tidslinje. Bekräfta själv om bilden rör sig.
-* **Pektest** har 15 mål. Tryck på de gröna cirklarna i appens helskärmsläge, 748 × 840 och 748 × 480. Resultaten visar träffar, största avstånd från mitten bland träffarna och eventuella missar.
+1. **Kör serien** mäter B, jämför tre kartformat via A, visar en referenssekvens och provar tre filmer följt av 15 pekmål. Avbryt om instrument eller ljud beter sig oväntat. Efter ett avbrott kan du köra enskilda tester.
+2. **Testton** är ett eget val. Kontrollera att volymen är låg. Lyssna efter en kort ton. Kontrollera sedan om den vanliga ljudkällan fungerar. Välj den själv vid behov.
+3. **Visa B** är också separat. Kör sist. Notera om B faktiskt syntes mellan mätarna. Fotografera hela resultatsidan innan du stänger. Resultaten finns bara i minnet.
 
-Ta ett foto av resultatsidan innan du går hem. Resultaten ligger i minnet. Ingen bild eller bilinformation laddas upp.
+#### B · Förardisplay
+
+**Mät B** öppnar och mäter den andra bildytan två gånger. 4/4 betyder att fyra funktioner finns i GraphicsLib. Appen anropar ingen av dem. Den räknar skärmarna som Qt rapporterar och kontrollerar om AppSettingLib har en funktion för att läsa valet av bakgrund. Den anropar inte läsfunktionen, eftersom formatet för 3.0 inte är verifierat. Om Qt-antalet inte kan läsas visas ett frågetecken. En bildyta på 640 × 480 kan finnas även när Qt bara ser en skärm.
+
+**Visa B** försöker öppna ett litet fönster i 2,5 sekunder om det finns exakt två olika Qt-skärmar, en verifierad primär skärm och en separat på 640 × 480. Ett avslag visar inte att en licens saknas. Appen ändrar inga inställningar i bilen, låser inte upp Sensus Navigation och skriver inte direkt till register eller bildbuffertar.
+
+#### A · Kartformat
+
+Välj **Visa nuvarande media** i bilen. **Format** jämför blå 1 (200 × 200 med text), gul 2 (640 × 480 med kort text) och grön 3 (640 × 480 utan text). Titta efter de fyra hörnprickarna, om någon bild blev större och om någon uteblev. Markera resultatet på mittskärmen. Sensus bestämmer bildstorleken. Antalet skickade bilder visar accepterade anrop.
+
+**Minikarta** behåller M1–M8 från 0.3.0. **Text + bild** upprepar A0, A1 och A2. Båda kan pausa musiken. Bildrensning och begäran om att släppa ljudet visas var för sig.
+
+#### C · Mittskärm
+
+Först visas 16 bilder från en avkodad film som en animerad bildserie utan videospelare. Sedan provas H.264 i 748 × 840, 576 × 648 och 748 × 480. Appen öppnar filerna med en explicit sökväg, startar spelaren och lämnar bakgrunden genomskinlig under filmtestet. Det gör att ett eventuellt videolager under fönstret får synas. Testa om kartan rör sig i varje del. Ett millisekundvärde visar enbart hur långt spelaren kom. Vid 0 ms står S för Qt-status, P för uppspelningsläge, V för om en videoström hittats och D för om längden är känd. Fel följt av en siffra är spelarens felkod. Pekvärdena gäller appens yta, 748 × 840 och 748 × 480 i den ordningen.
+
+#### D · Ljud
+
+En cirka 320 ms lång, mjukt tonad signal skickas bara till Sensus musikkanal efter beviljat ljudfokus. Ingen ändring av volym eller ljudavstängning. Buffert klar betyder att drivrutinen lämnat tillbaka ljuddata. Bara du kan verifiera att tonen hördes. Appen försöker stänga kanalen och släppa ljudet även vid avbrott. Testet sparar det tidigare kartresultatet.
 
 ### Mottagare för helskärm
 
-Målet är Apple CarPlay på mittskärmen oberoende av förardisplayen. [OpenIHU för 3.0](https://github.com/x119/OpenIHU/tree/main/docs/carplay-fullscreen) beskriver bildformaten. `Receiver.h` testar videodelen vid bygge. Den läser längdprefixade AVC-enheter i kompletta sampel, kontrollerar storlek, väntar på SPS, PPS och nyckelbild och lämnar Annex B till en avkodare. Testet i `video_test.py` genererar en egen sekvens, kör den genom mottagarkoden och kontrollerar alla 90 avkodade bilder efter ompaketering. Byggdatorn använder FFmpeg och en C++-kompilator. Endast testfilmen spelas upp på Sensus. Qt-testet använder simulerad spelarstatus. Faktisk uppspelning måste kontrolleras i bilen. Transport, iPhone-session, strömmande avkodning, ljud och återföring av tryck till telefonen återstår. Inga ändringar görs i bilens firmware.
+Målet är Apple CarPlay på mittskärmen oberoende av förardisplayen. [OpenIHU för 3.0](https://github.com/x119/OpenIHU/tree/main/docs/carplay-fullscreen) beskriver bildformaten. `Receiver.h` testar videodelen vid bygge. Den läser längdprefixade AVC-enheter i kompletta sampel, kontrollerar storlek, väntar på SPS, PPS och nyckelbild och lämnar Annex B till en avkodare. Testet i `video_test.py` genererar en egen sekvens, kör den genom mottagarkoden och kontrollerar alla 90 avkodade bilder efter ompaketering. Byggdatorn använder FFmpeg och en C++-kompilator. På Sensus körs lokala filmer och en bildserie. Qt-testet använder simulerad spelarstatus. Faktisk uppspelning måste kontrolleras i bilen. Transport, iPhone-session, strömmande avkodning, ljud och återföring av tryck till telefonen återstår. Inga ändringar görs i bilens firmware.
 
 Referenser för ljud och bild är [ljudfokus](https://github.com/aaayd/SensusAndroidAutoPlus/blob/main/src/sound.c), [återlämning](https://github.com/klusekP/SensusCarPlay-Source/blob/main/src/voice.h) och [grafik på IHU 3.0](https://github.com/aaayd/SensusAndroidAutoPlus/blob/main/src/clusterout.c). Den separata fönstervägen använder Qt och har inte verifierats i bil.
 

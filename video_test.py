@@ -50,3 +50,24 @@ def make_clip(pkg,work):
     original=hashes(['-f','h264','-i','-'],data)
     assert len(original)==90 and len(set(original))==90 and original==hashes(['-i',str(clip)])
     print('AVC receiver: 90 decoded frames match after conversion and muxing')
+
+    # Separate startup tests with no audio at the same frame rate. The
+    # undersized portrait and the stock landscape both keep the route's aspect.
+    for name,w,h in [('small',576,648),('wide',748,480)]:
+        path=pkg/(name+'.mp4')
+        vf='scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=0x14364c,setsar=1'%(w,h,w,h)
+        sp.check_call([ff,'-v','error','-y','-i',str(clip),'-vf',vf,'-an','-frames:v','45',
+                       '-c:v','libx264','-preset','veryfast','-crf','27','-pix_fmt','yuv420p',
+                       '-profile:v','baseline','-g','15','-movflags','+faststart',str(path)])
+        assert len(set(hashes(['-i',str(path)])))==45
+    # One small, indexed contact sheet, not sixteen full-sized textures.
+    data=sp.check_output([ff,'-v','error','-i',str(clip),'-vf','fps=3,scale=192:216',
+                          '-frames:v','16','-pix_fmt','rgb24','-f','rawvideo','-'])
+    size=192*216*3
+    assert len(data)==16*size
+    atlas=Image.new('RGB',(768,864))
+    for i in range(16):
+        frame=Image.frombytes('RGB',(192,216),data[i*size:(i+1)*size])
+        atlas.paste(frame,((i%4)*192,(i//4)*216))
+    atlas.quantize(32,dither=Image.Dither.NONE).save(pkg/'frames.png',optimize=True)
+    print("45 + 45 comparison frames decoded, 16 reference frames packed")

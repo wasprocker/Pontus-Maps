@@ -32,24 +32,36 @@ class Second {
         place=(PlaceWindow)GetProcAddressW(gui,L"?setGeometry@QWindow@@QAAXHHHH@Z");
         return enumerate && primary && bounds && screen && route && place;
     }
-    void *candidate() {
+    void *candidate(int *count=0) {
         // Qt 5.1 QList<QScreen*> shares the application's list. Hold it
         // only within this GUI-thread operation, never over the event loop.
         ScreenListData *list=0;
         enumerate(&list);
         if(!list || list->refs<2) return 0;
         void *other=0;
+        if(list->capacity>=1 && list->capacity<=1024 && list->first>=0 &&
+           list->limit>=list->first && list->limit<=list->capacity) {
+            if(count) *count=list->limit-list->first;
+        }
         if(list->capacity>=2 && list->capacity<=1024 && list->first>=0 &&
            list->first<=list->capacity-2 && list->limit==list->first+2) {
             void **items=(void **)((unsigned char *)list+16)+list->first;
             void *main=primary();
-            if(main && items[0]==main && items[1]!=main) other=items[1];
+            if(main && items[0]!=items[1]) {
+                if(items[0]==main) other=items[1];
+                else if(items[1]==main) other=items[0];
+            }
         }
         __atomic_fetch_sub(&list->refs,1,__ATOMIC_RELEASE);
         return other;
     }
 public:
     Second():view(0),target(0) {}
+    int screenCount() {
+        int count=-1;
+        if(resolve()) candidate(&count);
+        return count;
+    }
     void hide() {
         if(target && view) view->window()->hide();
         target=0;

@@ -37,6 +37,8 @@ def test(tmp,exe,missing_blue=False):
     def load(p,t):
         name=p.wstr(p.arg(0)).lower()
         if name=='\\windows\\qtvictoriaif.dll': return 101
+        if name=='coredll.dll': return 104
+        if name=='\\windows\\appsettinglib.dll': return 105
         if name=='\\windows\\qt5gui.dll': return 103
         if name=='\\windows\\graphicslib.dll': return 0 if mode=='missing' else 102
         return original(p,t)
@@ -47,12 +49,50 @@ def test(tmp,exe,missing_blue=False):
     listener=0
     graphics=('?Show@NPrimarySurface@@QAAXH@Z','?Hide@NPrimarySurface@@QAAXH@Z',
               '?Flip@NPrimarySurface@@QAAXHH@Z','?WaitForFlipDone@NPrimarySurface@@QAAXXZ')
+    media='?GetInstance@QVICIFMedia@@SAPAV1@XZ'
+    waveid='?GetWaveDeviceId@QVICIFMedia@@QBA_NW4QVICIF_SOUND_WAVE_DEVICE_TYPE@1@PAK@Z'
+    def device(p,t):
+        assert p.arg(0)==0x70222000 and p.arg(1)==4
+        p.w32(p.arg(2),7)
+        return int(mode!='no_channel')
+    def wave(name):
+        def fn(p,t):
+            events.append(name)
+            if name=='waveOutOpen':
+                assert p.arg(1)==7
+                hz=p.u32(p.arg(2)+4)
+                assert hz in (48000,44100)
+                if mode=='bad_open' or (mode=='fallback' and hz==48000): return 32
+                p.w32(p.arg(0),1002)
+                return 0
+            assert p.arg(0)==1002
+            if name=='waveOutWrite':
+                buf=p.arg(1)
+                assert p.arg(2)==32
+                n=p.u32(buf+4)
+                assert n==(56448 if mode=='fallback' else 61440)
+                assert p.u32(p.u32(buf))==0
+                assert p.u32(p.u32(buf)+4*1544)!=0
+                if mode=='bad_write': return 6
+                if mode not in ('timeout_tone','abort_tone','lost_tone','swipe_tone'): p.w32(buf+16,1)
+            if name=='waveOutPrepareHeader' and mode=='bad_prepare': return 7
+            return 0
+        return fn
+    wave_names=['waveOut'+x for x in ('Open','PrepareHeader','Write','Reset','UnprepareHeader','Close')]
+    arm.CALLS.update({media:lambda p,t:0x70222000,waveid:device})
+    arm.CALLS.update({n:wave(n) for n in wave_names})
     def resolve(p,t):
         name=p.wstr(p.arg(1))
         if p.arg(0)==101:
-            assert name in (DIM,INIT,SET,resource,register,ask,release,stopped)
+            assert name in (DIM,INIT,SET,resource,register,ask,release,stopped,media,waveid)
             if mode=='no_audio' and name==release: return 0
             return 0 if mode=='missing' else p.stub(name)
+        if p.arg(0)==105:
+            assert name=='?GetDriverDisplayBackGroundSettings@APS_UserDataSetting@@QAAEXZ'
+            return 0 if mode=='no_reader' else p.stub('never_call_settings')
+        if p.arg(0)==104:
+            assert name in wave_names
+            return 0 if mode=='no_wave' else p.stub(name)
         if p.arg(0)==103:
             if mode=='unsupported': return 0
             return p.stub('second_'+name.split('@')[0][1:])
@@ -91,6 +131,13 @@ def test(tmp,exe,missing_blue=False):
             val=p.cstr(p.u32(ptr))
             assert p.u32(ptr+4)==(len(val)+1 if val else 0)
             fields.append(val)
+        if 'area' in fields[4]:
+            n=int(fields[4][-5])
+            assert fields[4]==APP+'area%d.png'%n
+            assert fields[3]==['1 / 200','2 / 640',''][n-1]
+            if n==3: assert not any(fields[:4])
+            calls.append(n)
+            return int(mode!='reject_blank' or n!=3)
         if fields[1]=='MAP TEST':
             i=int(fields[3][1])
             assert fields[4]==APP+'step%d.png'%i and 1<=i<=8
@@ -103,6 +150,7 @@ def test(tmp,exe,missing_blue=False):
         return int(mode!='refused' and not (mode=='reject_text' and fields[3]=='A0 / TEXT') and not (mode=='reject_second' and fields[3]=='A2 / ORANGE') and not (mode=='clear_error' and not any(fields)))
     def attributes(p,t):
         if p.wstr(p.arg(0))==APP+'qml\\Second.qml': return 0x80
+        if p.wstr(p.arg(0)).startswith(APP+'area'): return arm.INVALID if missing_blue else 0x80
         if p.wstr(p.arg(0)).startswith(APP+'step'): return arm.INVALID if missing_blue else 0x80
         if mode=='no_blue' and p.wstr(p.arg(0))==APP+'blue.png': return arm.INVALID
         return 0x80 if p.wstr(p.arg(0)) in (APP+'qml\\main.qml',APP+'blue.png',APP+'orange.png') else arm.INVALID
@@ -115,7 +163,7 @@ def test(tmp,exe,missing_blue=False):
     table=proc.alloc(32)
     def screens(p,t):
         count=1 if mode in ('one_screen','removed') else 2
-        p.w32(table,2,2,0,count,0x51000000,0x52000000)
+        p.w32(table,2,2,0,count,*([0x52000000,0x51000000] if mode=='reverse' else [0x51000000,0x52000000]))
         p.w32(p.arg(0),table)
         return p.arg(0)
     def bounds(p,t):
@@ -264,15 +312,17 @@ def test(tmp,exe,missing_blue=False):
         assert not val('activeTest')
         results['map_'+mode]=[val('resultA'),val('accepted')]
         proc.check_all()
-    for case,code in ([] if missing_blue else [('unsupported',-1),('one_screen',-2),('wrong_size',-3),
+    for case,code in ([] if missing_blue else [('unsupported',-1),('one_screen',-2),('reverse',2),('no_reader',2),('wrong_size',-3),
                       ('wrong_route',-5),('no_hide',-6),('normal',2),('detached',-5),('abort',1)]):
         mode=case
         before=len(qt['told'])
         start(5)
         advance(200)
-        if case in ('normal','detached','abort'):
+        assert val('qtCount')==(-1 if case=='unsupported' else 1 if case=='one_screen' else 2)
+        assert val('reader')==int(case!='no_reader')
+        if case in ('normal','detached','abort','reverse','no_reader'):
             assert val('windowCode')==1 and qt['told'][before:]==['show'],(case,prop,qt['told'][before:])
-            if case=='normal': advance(2600)
+            if case in ('normal','reverse','no_reader'): advance(2600)
             elif case=='abort': emit('cancelAsked')
             else:
                 mode='removed'
@@ -281,6 +331,45 @@ def test(tmp,exe,missing_blue=False):
         else: assert len(qt['told'])==before
         assert val('windowCode')==code and not val('activeTest'),(case,prop)
         results['window_'+case]=[val('resultB'),code]
+        proc.check_all()
+    for mode in (['missing_area'] if missing_blue else ['area','reject_blank']):
+        calls.clear()
+        events.clear()
+        start(10)
+        if missing_blue:
+            assert val('resultA')==-4 and not events
+        else:
+            audio(4,1)
+            advance(150)
+            for i in range(3): advance(3000)
+            assert calls==[1,2,3,''] and events==['request','release'],(calls,events)
+            assert val('accepted')==(7 if mode=='area' else 3)
+        results['sizes_'+mode]=[val('resultA'),val('accepted')]
+    prior=(val('accepted'),val('resultA'),val('returned'))
+    for mode,expected in ([] if missing_blue else [('no_wave',-21),('no_channel',-22),('bad_open',-23),
+              ('bad_prepare',-24),('bad_write',-25),('timeout_tone',-28),('lost_tone',-11),('abort_tone',3),
+              ('swipe_tone',3),('fallback',2),('tone',2),('denied',-5)]):
+        calls.clear()
+        events.clear()
+        start(8)
+        audio(4,int(mode!='denied'))
+        advance(200)
+        if mode=='lost_tone': audio(6,0)
+        if mode=='abort_tone': emit('cancelAsked')
+        if mode=='swipe_tone':
+            emit('notifyWillSetWidgetState')
+            assert val('changingView')==1 and not val('activeTest')
+            layout(4)
+            assert not val('changingView')
+        advance(2400)
+        assert not calls and not val('activeTest') and val('toneState')==expected,(mode,prop,events)
+        assert (val('accepted'),val('resultA'),val('returned'))==prior
+        assert events[0]=='request' and events[-1]==('request' if mode=='denied' else 'stopped' if mode=='lost_tone' else 'release'),events
+        if 'waveOutWrite' in events:
+            assert events[-3:-1]==['waveOutUnprepareHeader','waveOutClose'],events
+            assert ('waveOutReset' in events)==(mode in ('timeout_tone','abort_tone','lost_tone','swipe_tone')),events
+        if expected==2: assert val('toneRate')==(44100 if mode=='fallback' else 48000)
+        results['audio_'+mode]=[val('toneState'),val('toneRate'),val('toneReturn')]
         proc.check_all()
     return results
 
@@ -296,7 +385,7 @@ if __name__=='__main__':
         assert z.testzip() is None
         for f in (EXE,'blue.png','orange.png','map.png','qml/main.qml','qml/Viewport.js','ManifestFile.ini'):
             assert z.read(f)==(BUILD/'pkg'/f).read_bytes()
-        for f in ['qml/Second.qml','qml/Clip.qml','screen.mp4']+['step%d.png'%i for i in range(1,9)]:
+        for f in ['qml/Second.qml','qml/Clip.qml','screen.mp4','small.mp4','wide.mp4','frames.png','area1.png','area2.png','area3.png']+['step%d.png'%i for i in range(1,9)]:
             assert z.read(f)==(BUILD/'pkg'/f).read_bytes()
         exe=Path(tmp)/EXE
         exe.write_bytes(z.read(EXE))

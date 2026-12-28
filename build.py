@@ -45,6 +45,16 @@ def adapt():
   }
   shell->start();''')
     src=src.replace('allowed = on;', 'allowed = on;\n    if (!on) stopTest();')
+    # Cancel an experiment at the start of a swipe, even if the swipe is reversed.
+    assert src.count('changing = true;') == 1
+    src=src.replace('changing = true;', '''changing = true;
+      QObject *r = reinterpret_cast<QObject *>(view->rootObject());
+      if (r) r->setProperty("changingView", QVariant(1));
+      stopTest();''').replace('changing = false;\n    applyLayout();','''changing = false;
+    applyLayout();
+    QObject *r = reinterpret_cast<QObject *>(view->rootObject());
+    if (r) r->setProperty("changingView", QVariant(0));''')
+    assert src.count('"changingView"')==2
     assert 'testAsked' in src and '2notifyImageOperation' not in src and 'if (!on) stopTest' in src
     (work/'shell.cpp').write_text('void beginTest(int); void stopTest();\n'+src+'\n',encoding='utf-8')
 
@@ -57,7 +67,7 @@ def assets():
     from artwork import render
     render(pkg)
     meta=dict(version=cfg['VersionName'],ihu=['3.0'],author='wasprocker',
-              summary='Parked display test. Parked checks of displays, maps, sound and video.')
+              summary='Parked checks of displays, maps, sound and video.')
     (pkg/'store.json').write_text(json.dumps(meta),encoding='utf-8')
 
 def compile_tile():
@@ -91,8 +101,8 @@ def publish_folder():
     repo.mkdir(exist_ok=True)
     index=repo/'spappstore.json'
     index.write_text(json.dumps(dict(format=1,name="Pontus Maps",discoverable=False,apps=[])),encoding='utf-8')
-    tool('add',repo,pkg,'--summary','IHU 3.0 parked test. Optional second screen, map animation, audio release and local fullscreen H.264. No live CarPlay or navigation.')
-    for version in ('0.2.0','0.1.1','0.1.0'):
+    tool('add',repo,pkg,'--summary','IHU 3.0 parked test. Display layouts, manual test tone, local video in three sizes. No live CarPlay or navigation.')
+    for version in ('0.3.0','0.2.0','0.1.1','0.1.0'):
         old=root/'packages'/('0x000000B8-'+version+'.zip')
         if old.exists():
             tool('add',repo,old,'--older','--version',version,'--ihu','3.0')
