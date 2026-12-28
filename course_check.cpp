@@ -40,8 +40,9 @@ int main() {
     assert(!read("<!DOCTYPE gpx><gpx/>"));
     assert(read("<gpx><rte><rtept lat='-60' lon='15'/><rtept lat='-60.001' lon='15'/><rtept lat='-60' lon='15'/></rte></gpx>"));
     assert(c.project(-60,15)<0 && c.cue(0).icon==4);
-    assert(!c.parse(track,Course::maxBytes+1));
     assert(art.render(c,c.total()/2)>0);
+    assert(!c.parse(track,Course::maxBytes+1));
+    assert(!art.render(c,0));
     c.n=0;
     for(int i=0;i<51;i++) assert(c.append(65+i*0.017,12));
     assert(c.prepare() && art.render(c,1200)>0 && art.render(c,c.total())>0);
