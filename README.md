@@ -6,6 +6,20 @@ Parkerad prototyp för Sensus IHU 3.0. Appen visar rörlig spårkarta eller svä
 
 Lägg till `wasprocker/Pontus-Maps` manuellt i Homebrew under Repositories. Välj Pontus Maps under Apps. Appen ligger utanför Discover och har eget ID `0x000000B8`. Avbryt om en annan app redan använder det ID:t. Pontus Diagnostics har ett separat ID.
 
+## CarPlay på mittskärmen i 0.9.0
+
+Testa bara parkerat. Knappen **CarPlay** kan öppna en redan installerad mottagare via [Sensus apphanterare](https://github.com/aaayd/SPAppstore/blob/main/docs/qtarbiter.md). Mottagaren hanterar bilden, trycken, ljudet och växlingen till backkamera. Pontus Maps installerar ingen mottagare, ändrar ingen firmware och ändrar inga inställningar för CarPlay. Välj en mottagare per omstart. Om någon redan körs, avsluta den och starta om huvudenheten först. Avbryt om backkameran inte visas direkt eller om ljud eller instrument påverkas.
+
+1. Öppna **CarPlay** och välj din installerade app. [Mjolnir](https://github.com/mazzarin/sensus-apps) för IHU 3.0 öppnar full vy när du ansluter iPhone. I [Lysview för IHU 3.0](https://github.com/Zephyre195/lysviewv2.0/tree/main/ihu30) väljer du **Open full view** och **CarPlay full view**. Anslut telefonen när mottagaren är öppen. Om bilden är liten kan du behöva ansluta den igen.
+2. Välj **Av** under Mellan mätarna för att prova enbart mottagaren utan ljudbegäran från Pontus Maps. **Original** ger instruktionerna för att gå tillbaka till Volvos 748 × 480 manuellt. Knappen avslutar ingen annan app.
+3. För samtidig minikarta, välj **Visa nuvarande media** i Sensus och sedan **Demo**, **GPX** eller **GPX + GPS** i CarPlay-menyn. I de två senare fallen krävs Pontus.gpx på USB. Här används Näravyn, med pilar som reserv. Bilder av spåret kan bli kvar vid fel. Musik kan pausas.
+4. Appen inväntar första godkända bildanropet, ber sedan Sensus öppna mottagaren och försöker fortsätta i högst 30 sekunder. Vanliga vyskiften avbryter fortfarande separata karttester. Ljudövertagande stoppar kartan och GPS-bortfall avbryter GPS-läget. Om systemet pausar eller avslutar Pontus Maps kan visningen och städningen avbrytas. **Stoppa** avslutar Pontus Maps test. En redan skickad startbegäran kan inte återkallas.
+5. Gå tillbaka till Pontus Maps för antalet godkända uppdateringar efter vyskiftet. Sensus kan godkänna både start och bilder utan att något syns. Kontrollera båda skärmarna. Resultat sparas bara så länge appen lever. Kartan följer ett eget spår och hämtar inga vägval från Apple Kartor.
+
+![Val av CarPlay-mottagare och separat mediaruta i simulatorn](preview/carplay.png)
+
+Simulatorn kör den paketerade ARM-koden med ersättningar för apphanterare och mediaruta. Den testar inte mottagarna, iPhone, ljud, bakgrundskörning i bilen eller backkameran.
+
 ## Testa när bilen står parkerad
 
 Det finns ingen automatisk kontroll av hastighet eller växelläge. Avsluta före körning. Avbryt direkt om instrumenten beter sig oväntat.
@@ -18,7 +32,7 @@ Välj **Visa nuvarande media** i Sensus. I Pontus Maps väljer du **Översikt �
 * **Översikt** visar hela spåret med norr uppåt. Den blå punkten flyttar sig mot den orange målringen.
 * **Pilar** visar nästa riktningsändring. Om du startar ett eget GPX-spår med Pilar används inga tillfälliga kartbilder. Starta om med en kartvy för att tillåta dem.
 
-Byt vy medan demot eller GPX-uppspelningen pågår. Pausa och hoppa tio sekunder åt gången för att jämföra samma punkt. Efter två minuter avslutas visningen även vid paus. GPS-matchning har ingen tidsstyrning för uppspelning. Knappen **Öppna appen** gäller Pontus Maps. CarPlay behåller sin befintliga storlek.
+Byt vy medan demot eller GPX-uppspelningen pågår. Pausa och hoppa tio sekunder åt gången för att jämföra samma punkt. Efter två minuter avslutas visningen även vid paus. GPS-matchning har ingen tidsstyrning för uppspelning. Knappen **Öppna appen** gäller Pontus Maps. Det här separata testet ändrar inte CarPlay.
 
 ![Nära och Översikt vid samma fyra punkter under demot](preview/album.png)
 
@@ -91,7 +105,7 @@ En kort, mjukt tonad signal på ungefär 60 ms skickas bara till Sensus musikkan
 
 ### Mottagare för helskärm
 
-Pontus Maps ändrar inte CarPlays storlek. Följande äldre tester av lokal video finns kvar för felsökning. [OpenIHU för 3.0](https://github.com/x119/OpenIHU/tree/main/docs/carplay-fullscreen) beskriver bildformaten. `Receiver.h` testar videodelen vid bygge. Den läser längdprefixade AVC-enheter i kompletta sampel, kontrollerar storlek, väntar på SPS, PPS och nyckelbild och lämnar Annex B till en avkodare. Testet i `video_test.py` genererar en egen sekvens, kör den genom mottagarkoden och kontrollerar alla 90 avkodade bilder efter ompaketering. Byggdatorn använder FFmpeg och en C++-kompilator. På Sensus körs lokala filmer och en bildserie. Qt-testet använder simulerad spelarstatus. Faktisk uppspelning måste kontrolleras i bilen. Transport, iPhone-session, strömmande avkodning, ljud och återföring av tryck till telefonen återstår. Inga ändringar görs i bilens firmware.
+Helskärm i version 0.9.0 hanteras av en separat mottagare. Följande äldre tester av lokal video finns kvar för felsökning. [OpenIHU för 3.0](https://github.com/x119/OpenIHU/tree/main/docs/carplay-fullscreen) beskriver bildformaten. `Receiver.h` testar videodelen vid bygge. Den läser längdprefixade AVC-enheter i kompletta sampel, kontrollerar storlek, väntar på SPS, PPS och nyckelbild och lämnar Annex B till en avkodare. Testet i `video_test.py` genererar en egen sekvens, kör den genom mottagarkoden och kontrollerar alla 90 avkodade bilder efter ompaketering. Byggdatorn använder FFmpeg och en C++-kompilator. På Sensus körs lokala filmer och en bildserie. Qt-testet använder simulerad spelarstatus. Faktisk uppspelning måste kontrolleras i bilen. Transport, iPhone-session, strömmande avkodning, ljud och återföring av tryck till telefonen återstår. Inga ändringar görs i bilens firmware.
 
 Referenser för ljud och bild är [ljudfokus](https://github.com/aaayd/SensusAndroidAutoPlus/blob/main/src/sound.c), [återlämning](https://github.com/klusekP/SensusCarPlay-Source/blob/main/src/voice.h) och [grafik på IHU 3.0](https://github.com/aaayd/SensusAndroidAutoPlus/blob/main/src/clusterout.c). Den separata fönstervägen använder Qt och har inte verifierats i bil.
 

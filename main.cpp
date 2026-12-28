@@ -169,7 +169,100 @@ static bool makeAlbum(char *out,int session,int number,double at,bool whole) {
     return true;
 }
 #include "bench.h"
+// Launch only a locally installed IHU 3.0 companion via the HMI.
+// ABI per aaayd/SPAppstore docs/qtarbiter.md and core/platform/unit_ihu.c.
+// Only the UI thread manages the handle. The worker never touches Qt or a
+// DisplayTest instance, even if a blocked OS call outlives the experiment.
+namespace Companion {
+static int present() {
+    int mask=0;
+    if(ihu_file_exists(L"\\HDD3\\Qt\\0x000000CB\\app\\ManifestFile.ini") &&
+       ihu_file_exists(L"\\HDD3\\Qt\\0x000000CB\\app\\Nemoplay.exe")) mask|=1;
+    if(ihu_file_exists(L"\\HDD3\\Qt\\0x4F4900B9\\app\\ManifestFile.ini") &&
+       ihu_file_exists(L"\\HDD3\\Qt\\0x4F4900B9\\app\\Lysview.exe")) mask|=2;
+    return mask;
+}
+static HANDLE job;
+static int target,locked;
+static unsigned started;
+static volatile int result;
+static DWORD activate(void *) {
+    static HANDLE stdlib;
+    if(!stdlib) stdlib=LoadLibraryW(L"NStandardLib.dll");
+    static HANDLE ipi;
+    if(!ipi) ipi=LoadLibraryW(L"IPILib.dll");
+    if(!stdlib || !ipi) return 0;
+    typedef void *(*Get)();
+    typedef void (*Make)(void *);
+    typedef void *(*Text)(void *,const wchar_t *);
+    typedef int (*Open)(void *,int);
+    Get get=(Get)GetProcAddressW(ipi,L"?GetInstance@IPI_ExternalInterface@@KAPAV1@XZ");
+    Make make=(Make)GetProcAddressW(ipi,L"??_FIPI_ExternalInterface@@QAAXXZ");
+    Text text=(Text)GetProcAddressW(stdlib,L"??0NString@@QAA@PB_W@Z");
+    Open open=(Open)GetProcAddressW(ipi,L"?RequestActivateQtApplication@IPI_QtArbiter@@SA?AW4IPI_RESULT@@VNString@@H@Z");
+    if(!get || !make || !text || !open) return 0;
+    static unsigned iface[512] __attribute__((aligned(16)));
+    static bool made;
+    if(!get() && !made) { made=true; make(iface); }
+    if(!get()) return 0;
+    unsigned id[2]={};
+    text(id,target==1?L"0x000000CB":L"0x4F4900B9");
+    result=open(id,0)==0?2:-3;  // Consumes the temporary NString.
+    return 0;
+}
+static int launch(int pick) {
+    if(job || (locked && locked!=pick)) return -5;
+    if((pick!=1 && pick!=2) || !(present()&pick)) return -1;
+    target=pick; result=-2; started=GetTickCount();
+    DWORD tid=0;
+    job=CreateThread(0,0,activate,0,0,&tid);
+    return job?1:-2;
+}
+static int poll() {
+    if(!job) return -2;
+    DWORD rc=WaitForSingleObject(job,0);
+    if(rc==258 && GetTickCount()-started<15000u) return 1;
+    CloseHandle(job); job=0;
+    if(rc!=0) { locked=-1; return -4; }
+    if(result==2) locked=target;
+    return result;
+}
+static void detach() {
+    if(job) { CloseHandle(job); job=0; locked=-1; }
+}
+}
+
 class DisplayTest : public QObject {
+    int companion=0;
+    bool paired=false,away=false;
+    unsigned pairedAt=0;
+    int atExit=0;
+    void pairing(bool b) {
+        paired=b;
+        prop("paired",b?1:0);
+    }
+    void openCompanion() {
+        int rc=Companion::launch(companion);
+        prop("cpState",rc);
+        if(rc<0) { companion=0; finish(3); return; }
+        pairedAt=GetTickCount();
+        pairing(true);
+    }
+    void observeCompanion() {
+        if(Companion::job) {
+            int rc=Companion::poll();
+            prop("cpState",rc);
+            if(rc<0) { prop("cpLock",Companion::locked); finish(3); return; }
+            if(rc==2) {
+                prop("cpLock",companion);
+                if(mode==20) { finish(2); return; }
+            }
+        }
+        unsigned ms=GetTickCount()-pairedAt;
+        if(!away && ms>=6000 && !Companion::job) {
+            prop("cpState",-6); finish(3);
+        } else if(ms>=30000) finish(5);
+    }
     QObject *root;
     void *dim;
     Send send;
@@ -490,6 +583,10 @@ class DisplayTest : public QObject {
         prop("navSent",++sent);
         prop("navDistance",c.meters); prop("navLeft",c.left);
         prop("navPercent",c.percent); prop("navIcon",c.icon);
+        if(companion && sent==1) {
+            if(focusStatus()!=1) { finish(-11); return; }
+            openCompanion();
+        } else if(away) prop("cpExtra",sent-atExit);
     }
     void prop(const char *key,int n) { root->setProperty(key,QVariant(n)); }
     bool openMedia() {
@@ -546,6 +643,18 @@ class DisplayTest : public QObject {
         int oldTimer=timer;
         timer=0;
         if(oldTimer) killTimer(oldTimer);
+        if(companion) {
+            if(Companion::job) {
+                int rc=Companion::poll();
+                if(rc==1) { Companion::detach(); rc=-4; }
+                prop("cpState",rc);
+                prop("cpLock",Companion::locked);
+            } else if(!paired && mode!=20) prop("cpState",-7);
+            companion=0; away=false; pairing(false);
+        }
+        if(mode==20) {
+            mode=0; prop("activeTest",0); return;
+        }
         if(mode==19) {
             mode=0;
             prop("mapRead",state);
@@ -585,6 +694,7 @@ class DisplayTest : public QObject {
 protected:
     void timerEvent(QTimerEvent *) override {
         if(!timer) return;
+        if(paired) { observeCompanion(); if(!mode || mode==20) return; }
         unsigned elapsed=GetTickCount()-began;
         if(mode==19) { readMapStatus(elapsed); return; }
         if(mode>=16) { benchStep(elapsed); return; }
@@ -685,9 +795,35 @@ public:
         }
     }
     void stop() { if(mode) finish(3); }
+    void leave() {
+        if(!paired) { stop(); return; }
+        if(!away) { atExit=sent; away=true; prop("cpAway",1); }
+    }
     void run(int which) {
         if(which>=40 && which<=45) { control(which); return; }
         if(mode) return;
+        if(which==49) { prop("cpInstalled",Companion::present()); return; }
+        // 50/60: receiver alone. 51..53/61..63: demo, USB replay, GPS.
+        if((which>=50 && which<=53) || (which>=60 && which<=63)) {
+            int pick=which<60?1:2;
+            int mask=Companion::present();
+            prop("cpInstalled",mask);
+            prop("cpAway",0); prop("cpExtra",0);
+            if(Companion::locked && Companion::locked!=pick) { prop("cpState",-5); return; }
+            if(!(mask&pick)) { prop("cpState",-1); return; }
+            companion=pick;
+            prop("cpState",3);
+            int kind=which%10;
+            if(!kind) {
+                mode=20;
+                prop("activeTest",mode);
+                timer=startTimer(100,Qt::CoarseTimer);
+                if(!timer) { prop("cpState",-2); finish(-1); return; }
+                openCompanion();
+                return;
+            }
+            which=21+kind;
+        }
         wholeMap=which>=32 && which<=34;
         withMap=wholeMap || (which>=22 && which<=24);
         if(withMap) which-=wholeMap?20:10;
@@ -732,6 +868,7 @@ public:
 static DisplayTest *test;
 void beginTest(int mode) { if(test) test->run(mode); }
 void stopTest() { if(test) test->stop(); }
+void viewLeaving() { if(test) test->leave(); }
 
 extern "C" int ihu_main() {
     static prog_args args;

@@ -35,10 +35,21 @@ def test(tmp,exe,missing_blue=False):
     shift=0
     calls=[]
     mode='normal'
+    launches=[]
+    ipi_open='?RequestActivateQtApplication@IPI_QtArbiter@@SA?AW4IPI_RESULT@@VNString@@H@Z'
+    def activate(p,t):
+        which=p.wstr(p.u32(p.arg(0)))
+        assert which in ('0x000000CB','0x4F4900B9') and p.arg(1)==0
+        launches.append(which)
+        if mode=='cp_timeout': return arm.Wait(lambda:None)
+        return 9 if mode=='cp_reject' else 0
+    arm.CALLS[ipi_open]=activate
     original=arm.CALLS['LoadLibraryW']
     def load(p,t):
         name=p.wstr(p.arg(0)).lower()
         if name=='\\windows\\qtvictoriaif.dll': return 101
+        if name=='ipilib.dll': return 106
+        if name=='nstandardlib.dll': return 107
         if name=='coredll.dll': return 104
         if name=='\\windows\\appsettinglib.dll': return 105
         if name=='\\windows\\qt5gui.dll': return 103
@@ -157,6 +168,9 @@ def test(tmp,exe,missing_blue=False):
         return 81
     def resolve(p,t):
         name=p.wstr(p.arg(1))
+        if p.arg(0) in (106,107):
+            if mode=='cp_no_api' and name==ipi_open: return 0
+            return p.stub(name)
         if p.arg(0)==101:
             if name in gps: return 0 if mode=="missing_gps" else p.stub(name)
             assert name in (DIM,INIT,SET,resource,register,ask,release,stopped,media,waveid)
@@ -247,6 +261,10 @@ def test(tmp,exe,missing_blue=False):
         calls.append(fields[3])
         return int(mode!='refused' and not (mode=='reject_text' and fields[3]=='A0 / TEXT') and not (mode=='reject_second' and fields[3]=='A2 / ORANGE') and not (mode=='clear_error' and not any(fields)))
     def attributes(p,t):
+        for pkg,exe_name in [('0x000000CB','Nemoplay.exe'),('0x4F4900B9','Lysview.exe')]:
+            base=APP.replace('0x000000B8',pkg)
+            if p.wstr(p.arg(0)) in (base+'ManifestFile.ini',base+exe_name):
+                return arm.INVALID if mode=='cp_absent' and p.wstr(p.arg(0)).endswith('.exe') else 0x80
         if p.wstr(p.arg(0)).startswith(APP+'route'): return 0x80 if mode!='absent_demo' else arm.INVALID
         if p.wstr(p.arg(0)).startswith(APP+'nav'): return 0x80
         if p.wstr(p.arg(0)).startswith(APP+'dist'): return arm.INVALID if missing_blue else 0x80
@@ -710,6 +728,65 @@ def test(tmp,exe,missing_blue=False):
             assert events.count('kind')==(0 if mode=='no_settings' else 2 if expected else 1)
             results['settings_'+mode]=[val('mapRead')]+actual
             proc.check_all()
+    # Launch an installed receiver only through QtArbiter. Simulate worker,
+    # HMI changes and lost focus independently of the real companion apps.
+    events.clear(); calls.clear()
+    mode='cp_absent'
+    start(49); start(51)
+    assert not val('cpInstalled') and val('cpState')==-1 and not launches and not events
+    results['cp_absent']=True
+    mode='cp_no_api'
+    start(49); assert val('cpInstalled')==3
+    start(60); advance(350)
+    assert val('cpState')==-2 and not launches and not val('activeTest'),prop
+    results['cp_no_api']=True
+    mode='cp_reject'
+    start(60); advance(350)
+    assert val('cpState')==-3 and launches==['0x4F4900B9'] and not events,(prop,launches)
+    results['cp_refused']=True
+    mode='cp_solo'
+    target=60 if missing_blue else 50
+    selected='0x4F4900B9' if missing_blue else '0x000000CB'
+    launches.clear()
+    start(target); advance(350)
+    assert launches==[selected] and val('cpState')==2 and not val('activeTest') and not events and not calls
+    results['cp_solo_'+selected]=True
+    start(110-target); assert val('cpState')==-5 and launches==[selected]
+    results['cp_conflict']=True
+    if not missing_blue:
+        for mode,extra in [('cp_demo',1),('cp_focus',1),('cp_no_change',1),('track_album',2),('gps_album',3)]:
+            launches.clear(); calls.clear(); events.clear()
+            start(50+extra); advance(250)
+            if extra==3: fix(); advance(500); fix(); advance(500)
+            assert not launches and events[-1]=='request',(mode,events,prop)
+            audio(4,1); advance(360); advance(280)
+            assert val('paired') and calls and launches==[selected] and val('cpState')==2,(mode,prop,events)
+            if mode=='cp_no_change':
+                advance(6500); assert val('cpState')==-6 and calls[-1]==''
+            else:
+                layout(2); advance(1300)
+                assert val('cpExtra')>0 and val('activeTest')==11+extra,(mode,events,prop)
+                if mode=='cp_focus':
+                    before=calls.copy(); audio(6,0); advance(200)
+                    assert val('navState')==-11 and events[-1]=='stopped' and calls==before
+                elif extra==3:
+                    advance(4000); assert val('navState')==-35 and 'gps_off' in events
+                elif extra==2:
+                    advance(30500); assert val('navState')==5 and not covers
+                else:
+                    emit('cancelAsked'); assert val('navState')==3
+                layout(4)
+            assert not val('activeTest') and not val('paired') and launches==[selected]
+            results['cp_'+mode]=[val('cpState'),val('navState'),val('cpExtra')]
+            proc.check_all()
+        mode='cp_timeout'
+        launches.clear(); start(50); advance(500)
+        assert val('cpState')==1
+        advance(15100)
+        assert val('cpState')==-4 and not val('activeTest')
+        start(50); assert val('cpState')==-5 and launches==[selected]
+        results['cp_timeout']=True
+    proc.check_all()
     return results
 
 if __name__=='__main__':

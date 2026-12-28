@@ -44,19 +44,19 @@ def adapt():
     root->setProperty("nativeReady",QVariant(beginOK && stopOK ? 1 : 0));
   }
   shell->start();''')
-    src=src.replace('allowed = on;', 'allowed = on;\n    if (!on) stopTest();')
-    # Cancel an experiment at the start of a swipe, even if the swipe is reversed.
+    src=src.replace('allowed = on;', 'allowed = on;\n    if (!on) viewLeaving();')
+    # Native code permits one bounded exception for an explicit companion launch.
     assert src.count('changing = true;') == 1
     src=src.replace('changing = true;', '''changing = true;
       QObject *r = reinterpret_cast<QObject *>(view->rootObject());
       if (r) r->setProperty("changingView", QVariant(1));
-      stopTest();''').replace('changing = false;\n    applyLayout();','''changing = false;
+      viewLeaving();''').replace('changing = false;\n    applyLayout();','''changing = false;
     applyLayout();
     QObject *r = reinterpret_cast<QObject *>(view->rootObject());
     if (r) r->setProperty("changingView", QVariant(0));''')
     assert src.count('"changingView"')==2
-    assert 'testAsked' in src and '2notifyImageOperation' not in src and 'if (!on) stopTest' in src
-    (work/'shell.cpp').write_text('void beginTest(int); void stopTest();\n'+src+'\n',encoding='utf-8')
+    assert 'testAsked' in src and '2notifyImageOperation' not in src and 'if (!on) viewLeaving' in src
+    (work/'shell.cpp').write_text('void beginTest(int); void stopTest(); void viewLeaving();\n'+src+'\n',encoding='utf-8')
 
 def assets():
     manifest.write_manifest(cfg,str(pkg/'ManifestFile.ini'))
@@ -101,8 +101,8 @@ def publish_folder():
     repo.mkdir(exist_ok=True)
     index=repo/'spappstore.json'
     index.write_text(json.dumps(dict(format=1,name="Pontus Maps",discoverable=False,apps=[])),encoding='utf-8')
-    tool('add',repo,pkg,'--summary','Parked IHU 3.0. Close-up, overview and arrows via album art. Pause and seek demo or GPX. No factory map activation or CarPlay route import.')
-    for version in ('0.7.0','0.6.0','0.5.0','0.4.0','0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
+    tool('add',repo,pkg,'--summary','IHU 3.0 parked test. Open installed Mjolnir or Lysview with an optional 30 s album map. No Apple Maps route import.')
+    for version in ('0.8.0','0.7.0','0.6.0','0.5.0','0.4.0','0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
         old=root/'packages'/('0x000000B8-'+version+'.zip')
         if old.exists():
             tool('add',repo,old,'--older','--version',version,'--ihu','3.0')
