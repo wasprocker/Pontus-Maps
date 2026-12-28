@@ -123,10 +123,12 @@ def test(tmp,exe):
         assert not val('activeTest')
         results['A_'+mode]=[val('resultA'),val('accepted'),val('cleanup')]
         proc.check_all()
-    for mode,mask in [('normal',63),('partial',55),('missing',-1),('stop',63),('hide',63)]:
+    # A successfully loaded DLL stays resident for this process. Exercise
+    # the missing DLL before a successful load, then vary its exports.
+    for mode,mask in [('missing',-1),('normal',63),('partial',55),('stop',63),('hide',63)]:
         calls.clear()
         start(2)
-        assert val('activeTest')==2 and val('graphics')==mask
+        assert val('activeTest')==2 and val('graphics')==mask,(mode,val('activeTest'),val('graphics'))
         advance(1600)
         assert 0<val('frame')<80
         if mode=='stop': emit('cancelAsked')
