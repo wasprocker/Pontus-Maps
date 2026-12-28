@@ -1,7 +1,13 @@
 {
+  "video": {
+    "centre": 12,
+    "cluster": 12,
+    "matched_bytes": 17054784,
+    "backend": "host C"
+  },
   "scope": "Packaged ARM binary on simulated IHU 3.0. Simulated Qt, clock and display interfaces. No vehicle.",
-  "version": "0.10.0",
-  "package_sha256": "a7076295dc992430a75293e5dc9d9c172d3de7cdc268b5b5424283c568d64367",
+  "version": "0.10.1",
+  "package_sha256": "7833113920b109c84236d56a1e29f1c0d8bc0ae636f36cc02f3f1653acbf39ea",
   "cases": {
     "B_missing": [
       -7,
@@ -653,6 +659,10 @@
       2
     ],
     "rx_pair": [
+      22,
+      2
+    ],
+    "rx_busy": [
       22,
       2
     ],
