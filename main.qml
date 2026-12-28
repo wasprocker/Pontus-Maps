@@ -249,7 +249,7 @@ Item {
     property string adviceB: resultB===3?"B avbrutet.":
         windowCode<0 && resultB===-13?diagnostics+"   ·   "+["","Qt-funktion saknas","Inget separat fönster","Annan skärmstorlek","Fönster kunde inte skapas","Skärmval misslyckades","Visningsfunktion saknas"][-windowCode]:
         windowCode===1 && activeTest===5?"Titta mellan mätarna efter B och TEST.":
-        windowCode===2 && resultB===2 && activeTest===0?"Fönstret stängt. Anteckna om B syntes mellan mätarna.":
+        windowCode===2 && resultB===2 && activeTest===0?diagnostics+"   ·   B stängt. Syntes det?":
         resultB===0?"Öppnar ytan, läser storleken två gånger och stänger den.":
         resultB===-8?"Ytan nekades. Prova B med CarPlay frånkopplat.":
         resultB===-12?"Måtten varierade. Ingen visning startas.":
@@ -334,7 +334,7 @@ Item {
                                 width: (panel.width-89)/4; height: 54; radius: 8
                                 color: seen===index+1?"#1b585a":"#203a4e"
                                 Text { anchors.centerIn: parent; color: seen===index+1?accent:ink; font.pixelSize: 17
-                                    text: area?["Inget","Lika stora","2 större","3 större"]:mini?["Inget","Bara text","Några bilder","Alla åtta"][index]:["Inget","Bara text","En bild","Båda bilderna"][index] }
+                                    text: area?["Inget","Lika stora","2 större","3 större"][index]:mini?["Inget","Bara text","Några bilder","Alla åtta"][index]:["Inget","Bara text","En bild","Båda bilderna"][index] }
                                 MouseArea { anchors.fill: parent; enabled: !busy && resultA!==0
                                     onClicked: seen=index+1 }
                             }
