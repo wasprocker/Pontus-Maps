@@ -1,7 +1,7 @@
 {
   "scope": "Packaged ARM binary on simulated IHU 3.0. Simulated Qt, clock and display interfaces. No vehicle.",
-  "version": "0.4.0",
-  "package_sha256": "bdce8b5d89b8d9f24c02649e94f8354bc184eddee110722a23621456ed8273ec",
+  "version": "0.5.0",
+  "package_sha256": "a2bf79487b0dca62eea6d27a4ce9f5de3ede7af3c0fbfe86647711fb6690b68a",
   "cases": {
     "B_missing": [
       -7,
@@ -376,6 +376,114 @@
     "nav_lost_nav": [
       -11,
       1
+    ],
+    "bench_full": [
+      2,
+      2,
+      2,
+      1,
+      1048575
+    ],
+    "bench_partial_bench": [
+      2,
+      4,
+      0,
+      0,
+      1048559
+    ],
+    "bench_long_usb": [
+      2,
+      0,
+      -35,
+      1,
+      0
+    ],
+    "bench_bad_gpx": [
+      2,
+      0,
+      -35,
+      -32,
+      0
+    ],
+    "bench_oversize": [
+      2,
+      0,
+      -35,
+      -31,
+      0
+    ],
+    "bench_no_gps_data": [
+      2,
+      0,
+      -35,
+      -30,
+      0
+    ],
+    "bench_zero": [
+      2,
+      0,
+      -37,
+      -30,
+      0
+    ],
+    "bench_drop": [
+      2,
+      0,
+      -38,
+      -30,
+      0
+    ],
+    "bench_ask_fails": [
+      2,
+      -5,
+      -35,
+      -30,
+      0
+    ],
+    "bench_timeout": [
+      2,
+      -6,
+      -35,
+      -30,
+      0
+    ],
+    "bench_lost_bench": [
+      -11,
+      -11,
+      1,
+      -30,
+      1
+    ],
+    "bench_cancel": [
+      3,
+      1,
+      1,
+      -30,
+      1
+    ],
+    "bench_swipe": [
+      3,
+      1,
+      1,
+      -30,
+      1
+    ],
+    "bench_blocked": [
+      -6,
+      1,
+      0,
+      0,
+      1
+    ],
+    "bench_stop_failure": [
+      -39,
+      0,
+      -35,
+      -30,
+      0
+    ],
+    "nav_late_fix": [
+      -35
     ],
     "A_no_blue": [
       4,
