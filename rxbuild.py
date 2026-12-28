@@ -100,7 +100,14 @@ int main(void){
     return 0;
 }
 ''')
-    run('gcc','-O1','-w','-std=gnu11','-DHAVE_AV_CONFIG_H','-I',port,'-I',ff,
+    # glibc provides C99 math. The WinCE configuration supplies its own instead.
+    host=work/'portable'
+    host.mkdir(exist_ok=True)
+    config=(port/'config.h').read_text()
+    for symbol in 'CBRT CBRTF COPYSIGN ERF HYPOT RINT LRINT LRINTF ROUND ROUNDF TRUNC TRUNCF'.split():
+        config=config.replace('#define HAVE_'+symbol+' 0','#define HAVE_'+symbol+' 1')
+    (host/'config.h').write_text(config)
+    run('gcc','-O1','-w','-std=gnu11','-DHAVE_AV_CONFIG_H','-I',host,'-I',port,'-I',ff,
         test,*files,'-lm','-o',work/'dual')
     streams=[]
     for w,h in [(748,856),(640,480)]:
