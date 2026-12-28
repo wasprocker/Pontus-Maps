@@ -114,11 +114,16 @@ int main(void){
         data=subprocess.check_output([encoder,'-v','error','-f','lavfi','-i',f'testsrc2=size={w}x{h}:rate=12',
             '-frames:v','12','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-bf','0','-g','6',
             '-x264-params','aud=1:repeat-headers=1','-f','h264','-'])
-        raw=subprocess.check_output([encoder,'-v','error','-f','h264','-i','-','-pix_fmt','yuv420p','-f','rawvideo','-'],input=data)
-        cuts=[m.start() for m in re.finditer(b'\x00\x00\x00\x01\x09',data)]+[len(data)]
+        raw=subprocess.check_output([encoder,'-v','error','-f','h264','-i','-','-vsync','0','-pix_fmt','yuv420p','-f','rawvideo','-'],input=data)
+        samples=[]
+        for nal in re.split(b'\x00\x00(?:\x00)?\x01',data):
+            if not nal: continue
+            if (nal[0]&31)==9: samples.append(bytearray())
+            assert samples
+            samples[-1].extend(b'\x00\x00\x00\x01'+nal)
         size=w*h*3//2
-        assert len(cuts)==13 and len(raw)==size*12
-        streams.append([(data[a:b],raw[i*size:(i+1)*size]) for i,(a,b) in enumerate(zip(cuts,cuts[1:]))])
+        assert len(samples)==12 and len(raw)==size*12,(w,h,len(samples),len(raw),size*12)
+        streams.append([(bytes(sample),raw[i*size:(i+1)*size]) for i,sample in enumerate(samples)])
     pairs=[p for both in zip(*streams) for p in both]
     source=b''.join(struct.pack('<I',len(p))+p for p,_ in pairs)
     actual=subprocess.check_output([work/'dual'],input=source)
