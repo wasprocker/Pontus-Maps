@@ -186,9 +186,12 @@ class DisplayTest : public QObject {
         prop("runSec",(int)(ms/1000));
         if(ms>=47000) { finish(-6); return; }
         if(suite.gps==1) {
-            unsigned n=0; int a=0,b=0;
-            if(Position::snapshot(a,b,n) && n!=suite.seq) {
-                suite.observe(a,b,n,ms);
+            unsigned n=0,tick=0; int a=0,b=0;
+            if(Position::snapshot(a,b,n,tick) && n!=suite.seq) {
+                // Receipt time, not the next UI poll, determines freshness.
+                unsigned at=tick-began;
+                if(at>0x7fffffffu) at=0;
+                suite.observe(a,b,n,at>ms?ms:at);
                 prop("runFirst",(int)suite.first); prop("runCount",(int)n);
                 prop("runGood",(int)suite.values); prop("runChanges",(int)suite.changes);
                 prop("runHits",suite.hits); prop("runBest",suite.best);
@@ -275,22 +278,26 @@ class DisplayTest : public QObject {
             if(mode==14 && requested && ms-navFresh>3500) { finish(-35); return; }
             if(mode==14 && ms>=120000) { finish(5); return; }
             bool matched=false;
-            unsigned seq=0; int a=0,b=0;
-            if(Position::snapshot(a,b,seq) && seq!=navSeen) {
+            unsigned seq=0,tick=0; int a=0,b=0;
+            if(Position::snapshot(a,b,seq,tick) && seq!=navSeen) {
                 navSeen=seq;
                 prop("navCount",(int)seq);
                 if(a || b) prop("navGood",(int)++navGood);
                 if(mode==14) {
+                    unsigned at=tick-began;
+                    if(at>0x7fffffffu) at=0;
+                    if(at>ms) at=ms;
+                    if(ms-at>3500) { finish(-35); return; }
                     double pos=course.match(a,b,navFormat);
                     if(pos<0 || (navHasFix && (pos<navAt-15 || pos>navAt+60))) {
                         if(owns || requested) { finish(-36); return; }
                         navHasFix=false; navFormat=0;
                     } else {
-                        if(navHasFix && ms-navFresh<=3500 && ms-navFresh>=300) {
-                            navAt=pos; navFresh=ms;
+                        if(navHasFix && at-navFresh<=3500 && at-navFresh>=300) {
+                            navAt=pos; navFresh=at;
                             matched=true;
-                        } else if(!navHasFix || ms-navFresh>3500) {
-                            navAt=pos; navFresh=ms; navHasFix=true;
+                        } else if(!navHasFix || at-navFresh>3500) {
+                            navAt=pos; navFresh=at; navHasFix=true;
                             return;
                         } else if(!requested) return;
                     }

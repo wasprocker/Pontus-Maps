@@ -47,25 +47,25 @@ namespace Position {
     typedef int (*Switch)(void*,int);
     static Switch enable;
     static void *source;
-    static unsigned lock,active,count;
+    static unsigned lock,active,count,received;
     static int a,b;
     static void ignore(void*) {}
     static void sample(void*,int x,int y,int,int,int,int,const void*,unsigned) {
         if(__atomic_exchange_n(&lock,1u,__ATOMIC_ACQUIRE)) return;
         if(active) {
-            a=x; b=y; ++count;
+            a=x; b=y; received=GetTickCount(); ++count;
         }
         __atomic_store_n(&lock,0u,__ATOMIC_RELEASE);
     }
-    static bool snapshot(int &x,int &y,unsigned &seq) {
+    static bool snapshot(int &x,int &y,unsigned &seq,unsigned &tick) {
         if(__atomic_exchange_n(&lock,1u,__ATOMIC_ACQUIRE)) return false;
-        x=a; y=b; seq=count;
+        x=a; y=b; seq=count; tick=received;
         __atomic_store_n(&lock,0u,__ATOMIC_RELEASE);
         return true;
     }
     static void reset(bool on) {
         while(__atomic_exchange_n(&lock,1u,__ATOMIC_ACQUIRE)) Sleep(1);
-        active=on; count=0; a=b=0;
+        active=on; count=received=0; a=b=0;
         __atomic_store_n(&lock,0u,__ATOMIC_RELEASE);
     }
     static bool running;
