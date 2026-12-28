@@ -9,6 +9,7 @@ extern "C" {
 void rx_select(unsigned);
 }
 static bool outputVideo(bool,unsigned char*,unsigned);
+static bool wideMode();
 #define ihu_log(...) ((void)0)
 #include "session.h"
 #include "chip.h"
@@ -18,7 +19,8 @@ static shared::Area localArea;
 static wchar_t base[64];
 static unsigned started,serial[2],last[2],errors,mode,beat;
 static bool opened[2],ready[2];
-static unsigned char pixels[490000];
+static bool wideMode(){return mode==3;}
+static unsigned char pixels[54+640*384*3];
 static Raster::Png cover;
 extern "C" int cr_random(void *p,unsigned n) {
     HANDLE l=LoadLibraryW(L"coredll.dll");
@@ -59,11 +61,11 @@ static void report(unsigned phase) {
 }
 static bool outputVideo(bool map,unsigned char *p,unsigned size) {
     const unsigned i=map?1:0;
-    if((mode==1 && map)||(mode==2 && !map)) return true;
+    if((mode==1 && map)||(mode>=2 && !map)) return true;
     const auto flags=projection::inspect(p,size).mask;
     if(flags&projection::NalSps) {
         const auto dim=projection::pictureSize(p,size);
-        ready[i]=map?(dim.w==640 && dim.h==480):(dim.w==748 && dim.h==856);
+        ready[i]=map?(dim.w==640 && dim.h==(wideMode()?384:480)):(dim.w==748 && dim.h==856);
     }
     if(!ready[i] || size>1024*1024) { ++errors; return false; }
     rx_select(i);
@@ -82,14 +84,15 @@ static bool outputVideo(bool map,unsigned char *p,unsigned size) {
     const unsigned now=GetTickCount();
     if(serial[i] && now-last[i]<(map?1000u:250u)) return true;
     last[i]=now;
-    if((map && (f.w!=640||f.h!=480)) || (!map && (f.w!=748||f.h!=856))) {++errors;return false;}
+    if((map && (f.w!=640||f.h!=(wideMode()?384:480))) || (!map && (f.w!=748||f.h!=856))) {++errors;return false;}
     Raster::Image im={f.y,f.u,f.v,f.y_row,f.uv_row,f.w,f.h};
-    unsigned bytes=map?cover.draw(im):Raster::bitmap(im,pixels,sizeof pixels);
+    bool album=map && !wideMode();
+    unsigned bytes=album?cover.draw(im):Raster::bitmap(im,pixels,sizeof pixels,wideMode());
     wchar_t name[32],old[96];
     const unsigned seq=serial[i]+1;
-    const wchar_t *form=map?L"map%u.png":L"screen%u.bmp";
+    const wchar_t *form=wideMode()?L"wide%u.bmp":map?L"map%u.png":L"screen%u.bmp";
     wsprintfW(name,form,seq);
-    if(!bytes || !exists(L"go") || !emitFile(name,map?cover.data:pixels,bytes,true)) {++errors;return false;}
+    if(!bytes || !exists(L"go") || !emitFile(name,album?cover.data:pixels,bytes,true)) {++errors;return false;}
     serial[i]=seq;
     if(seq>3) {wsprintfW(name,form,seq-3);wsprintfW(old,L"%s%s",base,name);DeleteFileW(old);}
     return true;
@@ -180,7 +183,7 @@ extern "C" int ihu_main() {
     unsigned id=0,k=0;
     if(!a) return 1;
     while(a[k]>='0' && a[k]<='9' && k<10) {id=10*id+(a[k]-'0');++k;}
-    if(!k || a[k]!=',' || a[k+1]<'0' || a[k+1]>'2' || a[k+2]) return 1;
+    if(!k || a[k]!=',' || a[k+1]<'0' || a[k+1]>'3' || a[k+2]) return 1;
     mode=a[k+1]-'0';
     wsprintfW(base,L"\\Temp\\PMX%u\\",id);
     if(!exists(L"go")) return 1;

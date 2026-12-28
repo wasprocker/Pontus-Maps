@@ -279,7 +279,8 @@ def test(tmp,exe,missing_blue=False):
         assert p.arg(1)==0x52000000
         return 0
     def locate(p,t):
-        assert [p.arg(i) for i in range(1,5)]==[192,162,256,156]
+        expected=[0,0,640,480] if val('activeTest')==20 else [192,162,256,156]
+        assert [p.arg(i) for i in range(1,5)]==expected
         return 0
     arm.CALLS.update(second_screens=screens,second_primaryScreen=lambda p,t:0x51000000,
         second_geometry=bounds,second_screen=lambda p,t:0x51000000 if mode=='wrong_route' else 0x52000000,
@@ -740,7 +741,7 @@ def test(tmp,exe,missing_blue=False):
             calls.append(f)
             return 1
         arm.CALLS.update(CreateProcessW=spawn,CreateDirectoryW=lambda p,t:1,RemoveDirectoryW=lambda p,t:1,
-            GetFileAttributesW=lambda p,t:0x80 if mode!='rx_missing' and p.wstr(p.arg(0)).endswith(('PontusRX.exe','map2.png')) else arm.INVALID,
+            GetFileAttributesW=lambda p,t:0x80 if mode!='rx_missing' and p.wstr(p.arg(0)).endswith(('PontusRX.exe','map2.png','Second.qml','wide2.bmp','wide3.bmp')) else arm.INVALID,
             CreateFileW=rxfile,ReadFile=rxread,WriteFile=rxwrite,DeleteFileW=lambda p,t:1,
             WaitForSingleObject=lambda p,t:258,CloseHandle=lambda p,t:1)
         arm.CALLS[SET]=display
@@ -768,6 +769,37 @@ def test(tmp,exe,missing_blue=False):
                 else: layout(2);layout(4)
             assert val('rxPhase')==want and not val('activeTest') and not val('rxPicture'),(mode,prop)
             results[mode]=[want,val('rxPosted')]
+            proc.check_all()
+        # The wide view is independent of audio focus and never uses an album.
+        # A correct GraphicsLib size alone must not count as a separate desktop.
+        status[10]=0
+        for case,action,route,end in [('one_screen',74,-2,21),('other',74,-6,21),
+                ('wrong_size',74,-3,21),('wrong_route',74,-5,21),('reverse',74,1,21),
+                ('normal',74,1,22),('normal',73,1,22),('lost',73,1,23),
+                ('stale',73,1,24),('unverified',73,0,22),('one_screen',73,-2,22)]:
+            mode=case
+            log.clear();events.clear();calls.clear();launched.clear()
+            before=len(qt['told'])
+            status[6]=0 if case=='unverified' else 1
+            status[11]=2
+            start(action);advance(250)
+            assert val('wideRoute')==route and val('activeTest')==20,(case,prop)
+            if action==74:
+                assert not launched and not log and val('wideFrame')==-1
+            else:
+                assert len(launched)==1 and launched[0].endswith(',3')
+                assert val('wideFrame')==(0 if case=='unverified' else 2)
+                if case=='normal':
+                    status[11]=3;advance(260);assert val('wideFrame')==3
+            if end==21: advance(10100)
+            elif end==23:
+                mode='removed';advance(350)
+            elif end==24: advance(2900)
+            else: emit('cancelAsked')
+            assert qt['told'][before:]==(['show','hide'] if route==1 else []),(case,qt['told'][before:])
+            assert not calls and 'request' not in events and not val('activeTest') and not val('wideFrame')
+            assert val('rxPhase')==end,(case,prop)
+            results['wide_'+str(action)+'_'+case]=[route,end]
             proc.check_all()
     return results
 

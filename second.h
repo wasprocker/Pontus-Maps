@@ -64,12 +64,19 @@ public:
     }
     void hide() {
         if(target && view) view->window()->hide();
+        if(target) image(0,0);
         target=0;
     }
     bool valid() {
         return target && view && candidate()==target && screen(view)==target && target!=primary();
     }
-    int start(const wchar_t *path) {
+    void image(int id,int seq) {
+        if(!view || !view->rootObject()) return;
+        QObject *o=reinterpret_cast<QObject*>(view->rootObject());
+        o->setProperty("wideId",QVariant(id));
+        o->setProperty("wideSeq",QVariant(seq));
+    }
+    int start(const wchar_t *path,int id=0,int seq=0) {
         if(!resolve() || !ihu_file_exists(path)) return -1;
         void *other=candidate();
         if(!other) return -2;
@@ -86,7 +93,9 @@ public:
         }
         if(!view->rootObject() || candidate()!=other) return -4;
         route(view,other);
-        place(view,box.x+192,box.y+162,256,156);
+        image(id,seq);
+        if(seq) place(view,box.x,box.y,640,480);
+        else place(view,box.x+192,box.y+162,256,156);
         target=other;
         if(!valid()) { target=0; return -5; }
         view->window()->show();

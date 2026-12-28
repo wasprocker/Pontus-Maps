@@ -94,6 +94,23 @@ snapshot('receiver')
 p('changingView',1);p('changingView',0)
 assert asked.pop()=='stop'
 p('activeTest',0)
+begin(180,640,74)
+assert asked.pop()==74
+p('wideRoute',-2);p('wideQt',1);p('wideW',640);p('wideH',480)
+p('rxPhase',7);p('wideFrame',-1);p('rxSeconds',10);p('activeTest',20)
+assert get('wideRun')
+snapshot('wide-test')
+click(660,40)
+assert asked.pop()=='stop'
+p('activeTest',0);p('wideFrame',0)
+begin(520,640,73)
+assert asked.pop()==73
+p('rxPhase',2);p('rxMaps',0);p('rxCluster',0);p('rxVerified',0);p('rxOffer',0);p('activeTest',20)
+assert get('wideRun')
+p('changingView',1);p('changingView',0)
+assert asked.pop()=='stop'
+p('activeTest',0);p('rxPhase',22);p('rxPhone',0);p('rxAsked',0);p('rxJoined',0);p('rxPaired',0)
+snapshot('wide-result')
 click(630,40); assert not get('cpPage')
 assert get('navPage')
 click(115,262)
@@ -392,6 +409,17 @@ QTest.qWait(160)
 preview=other.rootObject().grabToImage()
 QTest.qWait(290)
 assert preview.image().save('build/secondary.png')
+other.rootObject().setProperty('wideSeq',-1)
+other.resize(640,480)
+QTest.qWait(120)
+preview=other.rootObject().grabToImage()
+QTest.qWait(290)
+im=preview.image()
+assert (im.width(),im.height())==(640,480)
+assert im.pixelColor(320,1).name()=='#63efcc'
+assert im.pixelColor(320,41).name()=='#ffbf66'
+assert im.pixelColor(320,422).name()=='#ffbf66'
+assert im.save('build/wide-frame.png')
 other.hide()
 assert not warnings,warnings
 print('Qt Quick tests OK',asked)

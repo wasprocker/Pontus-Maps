@@ -102,7 +102,7 @@ def publish_folder():
     index=repo/'spappstore.json'
     index.write_text(json.dumps(dict(format=1,name="Pontus Maps",discoverable=False,apps=[])),encoding='utf-8')
     tool('add',repo,pkg,'--summary','IHU 3.0. Independent wired CarPlay receiver test with cluster map via artwork. Experimental, parked only. No sound. Temporary screen images.')
-    for version in ('0.10.0','0.9.0','0.8.0','0.7.0','0.6.0','0.5.0','0.4.0','0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
+    for version in ('0.10.1','0.10.0','0.9.0','0.8.0','0.7.0','0.6.0','0.5.0','0.4.0','0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
         old=root/'packages'/('0x000000B8-'+version+'.zip')
         if old.exists():
             tool('add',repo,old,'--older','--version',version,'--ihu','3.0')

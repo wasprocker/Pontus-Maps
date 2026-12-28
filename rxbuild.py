@@ -30,6 +30,11 @@ def adapt(sc,aa,tmp):
     (tmp/'finder.h').write_text(s)
     s=read('session.h').replace('Name[]="SensusCarPlay"','Name[]="PontusMaps"')
     s=s.replace('"maxFPS",30u','"maxFPS",map?5u:15u')
+    # Additional instrument-only profile. The 384 lines start at y=40 in a 480-line view.
+    s=s.replace('high=map?MapHeight:Height','high=map?(wideMode()?384u:MapHeight):Height')
+    s=s.replace('map?83u:148u','map?(wideMode()?66u:83u):148u')
+    s=s.replace('map ? area(88,42,464,370)', 'map ? (wideMode()?area(88,8,464,368):area(88,42,464,370))')
+    assert s.count('wideMode()')==3
     s=s.replace('static projection::Flow<(4u<<20)> flow;', '')
     s=s.replace('static void onTime()','static bool allowed(const sock::Address &);\nstatic void onTime()')
     s=s.replace('if(n<32) return;\n    heard=', 'if(n<32 || !allowed(from)) return;\n    heard=')
@@ -79,7 +84,8 @@ void *ihu_alloc(size_t n) { return calloc(1,n); }
 void ihu_free(void *p) { free(p); }
 void rx_select(unsigned);
 static unsigned char in[1048576+64];
-int main(void){
+int main(int argc,char **argv){
+    assert(argc==2); int height=atoi(argv[1]);
     for(int k=0;k<12;k++) for(unsigned i=0;i<2;i++) {
         unsigned n=0;
         assert(fread(&n,4,1,stdin)==1 && n>0 && n<=1048576);
@@ -88,7 +94,7 @@ int main(void){
         if(k==0) assert(h264_open());
         h264_picture a={0};
         assert(h264_decode(in,n,&a)==1);
-        assert(a.w==(i?640:748) && a.h==(i?480:856));
+        assert(a.w==(i?640:748) && a.h==(i?height:856));
         for(int p=0;p<3;p++){
             const unsigned char *ptr=p==0?a.y:p==1?a.u:a.v;
             int w=p?a.w/2:a.w, h=p?a.h/2:a.h, stride=p?a.uv_row:a.y_row;
@@ -110,7 +116,7 @@ int main(void){
     run('gcc','-O1','-w','-std=gnu11','-DHAVE_AV_CONFIG_H','-I',host,'-I',port,'-I',ff,
         test,*files,'-lm','-o',work/'dual')
     streams=[]
-    for w,h in [(748,856),(640,480)]:
+    for w,h in [(748,856),(640,480),(640,384)]:
         data=subprocess.check_output([encoder,'-v','error','-f','lavfi','-i',f'testsrc2=size={w}x{h}:rate=12',
             '-frames:v','12','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-bf','0','-g','6',
             '-x264-params','aud=1:repeat-headers=1','-f','h264','-'])
@@ -124,11 +130,14 @@ int main(void){
         size=w*h*3//2
         assert len(samples)==12 and len(raw)==size*12,(w,h,len(samples),len(raw),size*12)
         streams.append([(bytes(sample),raw[i*size:(i+1)*size]) for i,sample in enumerate(samples)])
-    pairs=[p for both in zip(*streams) for p in both]
-    source=b''.join(struct.pack('<I',len(p))+p for p,_ in pairs)
-    actual=subprocess.check_output([work/'dual'],input=source)
-    assert actual==b''.join(frame for _,frame in pairs),'Dual H.264 output mismatch'
-    return dict(centre=12,cluster=12,matched_bytes=len(actual),backend='host C')
+    counts=[]
+    for height,cluster in zip([480,384],streams[1:]):
+        pairs=[p for both in zip(streams[0],cluster) for p in both]
+        source=b''.join(struct.pack('<I',len(p))+p for p,_ in pairs)
+        actual=subprocess.check_output([work/'dual',str(height)],input=source)
+        assert actual==b''.join(frame for _,frame in pairs),'Dual H.264 output mismatch'
+        counts.append(len(actual))
+    return dict(centre=24,cluster=12,wide=12,matched_bytes=sum(counts),backend='host C')
 
 def build_rx(root,work,pkg):
     run('g++','-std=c++17','-Wall','-O2','rxcheck.cpp','-o',work/'rxcheck')
@@ -137,6 +146,8 @@ def build_rx(root,work,pkg):
         with Image.open(work/('rx.'+ext)) as f:
             im=f.convert('RGB')
             assert im.size==wh and min(im.getpixel((1,1)))>230 and max(im.getpixel((1,wh[1]-1)))<10
+    with Image.open(work/'cluster.bmp') as im:
+        assert im.size==(640,384) and min(im.getpixel((1,1)))>230 and max(im.getpixel((639,383)))<10
     sc=work/'CarPlay'; aa=work/'Auto'; tmp=work/'rxsrc'; out=work/'rxout'
     tmp.mkdir(exist_ok=True);out.mkdir(exist_ok=True)
     checkout(sc,'klusekP/SensusCarPlay-Source',SC)

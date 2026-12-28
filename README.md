@@ -6,7 +6,19 @@ Parkerad prototyp för Sensus IHU 3.0. Appen visar rörlig spårkarta eller svä
 
 Lägg till `wasprocker/Pontus-Maps` manuellt i Homebrew under Repositories. Välj Pontus Maps under Apps. Appen ligger utanför Discover och har eget ID `0x000000B8`. Avbryt om en annan app redan använder det ID:t. Pontus Diagnostics har ett separat ID.
 
-## 0.10.1 • Egen mottagare via USB
+## 0.11.0 • Hel kartvy mellan mätarna
+
+Två separata prov under **CarPlay**. Endast när bilen står parkerad. Avsluta direkt om instrumenten påverkas. Ingen automatisk kontroll av hastighet eller växelläge.
+
+1. Välj **Testram** med telefonen urkopplad. I tio sekunder visas en grön ytterram på 640 × 480 och en orange ram på 640 × 384. Kontrollera vilka hörn (1–4) som syns mellan mätarna. Den stora bilden på mittskärmen är en förhandsvisning.
+2. Välj **Hel kartvy**. Starta och anslut sedan din iPhone. Välj en rutt i Apple Kartor. Testet begär en separat kartström på 640 × 384 och visar hela bilden utan beskärning med start på rad 40. Provet varar högst 60 sekunder och stoppas om skärmen försvinner eller kartan slutar uppdateras i 2,5 s. Ingen mediaruta eller ljudbegäran används här. Kartbilder kan finnas kvar i den tillfälliga mappen vid fel.
+3. Läs resultatet efter stopp. **Ingen separat Qt-skärm** innebär att bara mittskärmen kan användas av det här provet, även om bildytan mäter 640 × 480. **Separat fönster öppnades** behöver bekräftas visuellt. Kartbilder räknar färdiga bilder, oberoende av var de visades. Välj **Bara karta** i det vanliga testet för mediarutan.
+
+[Stormbreaker 0.1.3](https://github.com/mazzarin/sensus-apps/blob/main/sources/Stormbreaker-0.1.3.zip) beskriver ett befintligt kartlager och förutsätter att bilens egen karta redan kan visas. Här används samma bildstorlek och vertikala placering med Pontus RX. Endast ett separat Qt-fönster på en verifierad sekundär skärm används för instrumenten. Inga ändringar i displaychipet, Volvos CarPlay-process eller bilens utrustningsval. Detta aktiverar inte Sensus Navigation.
+
+![Testram i simulator med en skärm](preview/wide-test.png)
+
+## Egen mottagare via USB
 
 **Parkerat försök i högst 60 sekunder.** PontusRX ingår i paketet och körs bara på begäran. Inga andra Homebrew-appar behövs. Starta inte samtidigt med en annan mottagare. Originalet i Sensus kan hinna ansluta först. Stäng av delat Wi-Fi, använd bara din egen telefon och koppla ur den innan du startar testet. Huvudenheten måste redan ha CarPlay. Välj **Visa nuvarande media** i förardisplayen.
 
@@ -15,11 +27,11 @@ Lägg till `wasprocker/Pontus-Maps` manuellt i Homebrew under Repositories. Väl
 3. Fotografera räknarna efter testet, utan adresser eller personuppgifter. Svar är telefonens HTTP-status. Anslutningar visar om telefonen nådde mottagaren. Verifierad 1 betyder slutförd verifiering. Skärmval 1 betyder att telefonen känner till den andra skärmen. Kontrollera antal inkomna och avkodade bilder separat. Godkänt bildanrop visar inte vad som syntes i bilen.
 4. Avsluta före körning. Återanslut telefonen för vanlig CarPlay. Kontrollera att ljud och backkamera fungerar som vanligt.
 
-**Begränsningar** Ingen anslutning har verifierats på IHU 3.0. Testet ändrar inga brandväggsregler och stoppar inte Volvos mottagare. Om bilen stoppar inkommande trafik kan telefonen tacka ja utan att någon session startar. Upptäckt gäller en lokal CarPlay-tjänst via Bonjour och IPv6 link-local. Gränssnittet identifieras inte fysiskt som USB. Parkoppling sparas inte. Ingen ljuduppspelning, mikrofon eller Siri. Musik kan pausas. Den vanliga Sensus-ytan används, ingen ändring av navigationsutrustning. Programmet begär 748 × 856 och 640 × 480. I detta första prov visas huvudbilden nerskalad till 374 × 428 i hela appytan med upp till fyra bilder per sekund. Enkla tryck stöds. Kartan beskärs till mitten och visas i mediarutan med upp till en bild per sekund. Den kan vara för liten för att läsa.
+**Begränsningar** Ingen anslutning har verifierats på IHU 3.0. Testet ändrar inga brandväggsregler och stoppar inte Volvos mottagare. Om bilen stoppar inkommande trafik kan telefonen tacka ja utan att någon session startar. Upptäckt gäller en lokal CarPlay-tjänst via Bonjour och IPv6 link-local. Gränssnittet identifieras inte fysiskt som USB. Parkoppling sparas inte. Ingen ljuduppspelning, mikrofon eller Siri. Musik kan pausas. Den vanliga Sensus-ytan används, ingen ändring av navigationsutrustning. De tre vanliga lägena begär 748 × 856 och 640 × 480. I detta första prov visas huvudbilden nerskalad till 374 × 428 i hela appytan med upp till fyra bilder per sekund. Enkla tryck stöds. Kartan beskärs till mitten och visas i mediarutan med upp till en bild per sekund. Den kan vara för liten för att läsa.
 
 **Integritet** Huvudbild och karta kan visa privat information. Tillfälliga BMP- och PNG-bilder i `\\Temp\\PMX…` kan ligga kvar vid avbrott eller låsta filer. Ingen molnöverföring. Inga skärmbilder i rapporten.
 
-Byggtestet växlar mellan två syntetiska H.264-strömmar, 12 bilder per skärm. Den portabla C-avkodaren jämförs med FFmpeg för varje färgkanal. Testet körs på byggdatorn. ARM-simuleringen använder simulerade svar från mottagaren. Ingen telefon är ansluten i dessa tester.
+Byggtestet växlar mellan två syntetiska H.264-strömmar, 12 bilder per skärm i vardera av två körningar med olika kartformat. Den portabla C-avkodaren jämförs med FFmpeg för varje färgkanal. Testet körs på byggdatorn. ARM-simuleringen använder simulerade svar från mottagaren. Ingen telefon är ansluten i dessa tester.
 
 ![Pontus RX i simulatorn](preview/carplay.png)
 

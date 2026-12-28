@@ -19,10 +19,11 @@ struct Image {
     }
 };
 static void le(B *p,unsigned v) { for(int i=0;i<4;i++){p[i]=(B)v;v>>=8;} }
-static unsigned bitmap(const Image &im,B *p,unsigned room) {
+static unsigned bitmap(const Image &im,B *p,unsigned room,bool cluster=false) {
     if(!im.valid() || !p) return 0;
     // Keep portrait aspect and the whole touch surface. Limit writes on CE.
-    const int w=374,h=428,stride=(w*3+3)&~3;
+    if(cluster && (im.w!=640 || im.h!=384)) return 0;
+    const int w=cluster?640:374,h=cluster?384:428,stride=(w*3+3)&~3;
     unsigned n=54+stride*h;
     if(room<n) return 0;
     for(int i=0;i<54;i++) p[i]=0;

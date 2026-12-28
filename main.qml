@@ -105,6 +105,21 @@ Item {
     property bool cpPage: false
     property int rxChoice: 0
     property int rxLast: -1
+    property int wideRoute: 0
+    property int wideQt: 0
+    property int wideW: 0
+    property int wideH: 0
+    property int wideFrame: 0
+    property bool wideRun: cpPage && activeTest===20 && rxLast>=3
+    function wideReport() {
+        if(wideRoute===1) return wideRun?"Separat fönster öppet":"Separat fönster öppnades"
+        if(wideRoute===0) return "Väntar på kartbild"
+        if(wideRoute===-2) return "Ingen separat Qt-skärm"
+        if(wideRoute===-5) return "Skärmen bytte mål"
+        if(wideRoute===-6) return "Kartyta ej bekräftad"
+        return "Fönsterfel "+wideRoute
+    }
+    function wideTitle(index) {return index===4?"Testram":"Hel kartvy"}
     property int rxId: 0
     property int rxPhase: 0
     property int rxPicture: 0
@@ -129,9 +144,9 @@ Item {
     function rxStatus() {
         if(rxPhase<0) return ["","Mottagaren saknas","Fel i tillfällig mapp","Starten misslyckades","Mottagaren avslutades","Ogiltigt svar"][-rxPhase]
         if(rxPhase>=11 && rxPhase<=16) return ["Nätverk eller Bonjour saknas","Parkoppling kunde inte starta","Hittar inte CarPlay-tjänsten","Telefonen kunde inte nås","Inga lediga portar","Annonsering misslyckades"][rxPhase-11]
-        if(rxPhase>=20) return ["Anslutningen stängdes","Tiden är slut","Avbrutet"][rxPhase-20]
+        if(rxPhase>=20) return ["Anslutningen stängdes","Tiden är slut","Avbrutet","Skärmen ändrades","Kartan stannade"][rxPhase-20]
         if(rxPaired===2 || rxVerified===2 || rxChip>=65536) return "Parkopplingen nekades"
-        return ["Anslut med kabel efter start","Startar Pontus RX","Anslut din iPhone med kabel","Väntar på anslutning","Parkopplar","Telefonen är verifierad","CarPlay-session igång"][rxPhase] || "Väntar"
+        return ["Anslut med kabel efter start","Startar Pontus RX","Anslut din iPhone med kabel","Väntar på anslutning","Parkopplar","Telefonen är verifierad","CarPlay-session igång","Testram utan telefon"][rxPhase] || "Väntar"
     }
     property bool mapPage: false
     property int mapRead: 0
@@ -511,7 +526,7 @@ Item {
             anchors.fill: parent; visible: !movie
         Image { x: 18; y: 12; width: 58; height: 58; source: "../icon.png" }
         Text { x: 90; y: 11; text: cpPage?"‹   CarPlay":mapPage?"‹   Kartläge":benchPage?"‹   Biltest":navPage?"Pontus Maps":"‹   Till navigation"; color: ink; font.bold: true; font.pixelSize: 26 }
-        Text { x: 90; y: 44; text: "IHU 3.0  /  0.10.1  /  TEST"; color: muted; font.pixelSize: 14 }
+        Text { x: 90; y: 44; text: "IHU 3.0  /  0.11.0  /  TEST"; color: muted; font.pixelSize: 14 }
         MouseArea { x: 0; y: 0; width: 335; height: 80; enabled: ready && !busy && (!navPage || benchPage || mapPage || cpPage); onClicked: { cpPage=false; mapPage=false; navPage=true; benchPage=false } }
         Rectangle {
             visible: ready && navPage && !benchPage && !mapPage && !cpPage && !busy
@@ -743,7 +758,7 @@ Item {
                 width: parent.width; height: 128; radius: 14; color: "#103049"
                 Text { x: 18; y: 14; text: "PONTUS RX     /     USB"; font.pixelSize: 17; color: accent; font.bold: true }
                 Text { anchors.right: parent.right; anchors.rightMargin: 18; y: 14; color: muted; font.pixelSize: 17
-                    text: busy?rxSeconds+" s":rxLast<0?"60 s   ·   Parkerat":"Senast   /   "+["Båda","Mittskärm","Bara karta"][rxLast] }
+                    text: busy?rxSeconds+" s":rxLast<0?"60 s   ·   Parkerat":"Senast   /   "+(rxLast>=3?wideTitle(rxLast):["Båda","Mittskärm","Bara karta"][rxLast]) }
                 Text { x: 18; y: 44; text: rxStatus(); color: rxPhase<0?amber:ink; font.pixelSize: 25; font.bold: true }
                 Text { x: 18; y: 89; font.pixelSize: 17; color: muted
                     text: "Telefon "+rxPhone+"   /   Svar "+rxAsked+"   /   Anslutningar "+rxJoined+"   /   Verifierad "+rxVerified }
@@ -763,9 +778,9 @@ Item {
                     model: 3
                     Item {
                         width: parent.width; height: 54; y: 54*index
-                        Text { x: 16; y: 15; text: ["Mittskärm","Kartbild","Mediaruta"][index]; color: ink; font.pixelSize: 19; font.bold: true }
+                        Text { x: 16; y: 15; text: rxLast>=3?["Bildyta","Kartbild","Förardisplay"][index]:["Mittskärm","Kartbild","Mediaruta"][index]; color: ink; font.pixelSize: 19; font.bold: true }
                         Text { x: 182; y: 15; color: muted; font.pixelSize: 18
-                            text: [rxMain+" inkomna   /   "+(rxLast===2?"visning avstängd":rxFrames+" visningsbilder"),rxCluster+" inkomna   /   "+(rxLast===1?"visning avstängd":rxMaps+" kartbilder"),rxLast===1?"Avstängd i detta test":rxAudio===-4?"Kartan slutade uppdateras":rxAudio<0?"Ljud eller bild nekades":rxPosted?"Bild "+rxPosted+" godkänd":rxAudio===1?"Begär ljudfokus":"Väntar på kartbild"][index] }
+                            text: rxLast>=3?[wideW+" × "+wideH+"   /   Qt-skärmar "+wideQt,rxLast===4?"Lokal testram":rxCluster+" inkomna   /   "+rxMaps+" kartbilder",wideReport()][index]:[rxMain+" inkomna   /   "+(rxLast===2?"visning avstängd":rxFrames+" visningsbilder"),rxCluster+" inkomna   /   "+(rxLast===1?"visning avstängd":rxMaps+" kartbilder"),rxLast===1?"Avstängd i detta test":rxAudio===-4?"Kartan slutade uppdateras":rxAudio<0?"Ljud eller bild nekades":rxPosted?"Bild "+rxPosted+" godkänd":rxAudio===1?"Begär ljudfokus":"Väntar på kartbild"][index] }
                     }
                 }
             }
@@ -777,10 +792,44 @@ Item {
                     text: busy?"Pågår   /   "+rxLabel:"Starta mottagare   /   "+rxLabel }
                 MouseArea { anchors.fill: parent; enabled: !busy; onClicked: confirm=70+rxChoice }
             }
-            Text { y: 524; width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 18; color: ink
-                text: "Välj Visa nuvarande media i bilen. Anslut efter start och välj en rutt i Apple Kartor. Musik kan pausas." }
-            Text { y: 590; width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 16; color: muted
-                text: "Experiment utan ljud. Tryck för att välja. Avsluta med Stopp eller bilens hemknapp." }
+            Repeater {
+                model: 2
+                Rectangle {
+                    y: 522; width: (parent.width-12)/2; x: index*(width+12); height: 62; radius: 10
+                    color: busy?"#20415a":"#1c4963"
+                    Text { anchors.centerIn: parent; text: index?"Hel kartvy   /   iPhone":"Testram   /   10 s"
+                        font.bold: true; color: busy?muted:accent; font.pixelSize: 19 }
+                    MouseArea { anchors.fill: parent; enabled: !busy; onClicked: confirm=index?73:74 }
+                }
+            }
+            Text { y: 598; width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 16; color: muted
+                text: rxLast>=3 && wideRoute<0?"Endast förhandsvisning på mittskärmen. Välj Bara karta ovan för mediarutan.":"Testa ramen först. Hel kartvy kräver en separat skärm. För mediarutan, välj Visa nuvarande media i bilen." }
+        }
+        Rectangle {
+            visible: ready && wideRun; anchors.fill: parent; color: "#081723"
+            MouseArea { anchors.fill: parent }
+            Text { x: 20; y: 20; color: ink; font.pixelSize: 26; font.bold: true; text: wideTitle(rxLast)+"    /    "+rxSeconds+" s" }
+            Rectangle {
+                anchors.right: parent.right; anchors.rightMargin: 16; y: 10; width: 160; height: 57; radius: 9; color: amber
+                Text { anchors.centerIn: parent; text: "Stoppa"; color: "#071820"; font.pixelSize: 21; font.bold: true }
+                MouseArea { anchors.fill: parent; onClicked: unit.halt("Stopp") }
+            }
+            Text { x: 20; y: 80; text: rxStatus(); font.pixelSize: 21; color: accent; font.bold: true }
+            Text { x: 20; y: 115; text: wideReport()+"    /    Qt "+wideQt+"    /    "+wideW+" × "+wideH; color: wideRoute<0?amber:muted; font.pixelSize: 18 }
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter; y: 151; width: 640; height: 480; color: "#102739"
+                Second {
+                    visible: wideFrame!==0
+                    wideSeq: unit.wideFrame; wideId: unit.rxId
+                }
+                Text { visible: wideFrame===0; anchors.centerIn: parent; color: muted; font.pixelSize: 22
+                    horizontalAlignment: Text.AlignHCenter; text: "Kartbild från iPhone\n"+rxCluster+" inkomna   /   "+rxMaps+" avkodade" }
+            }
+            Text { x: 20; y: 650; color: accent; font.pixelSize: 18; font.bold: true
+                text: wideRoute<0?"Endast förhandsvisning på mittskärmen":"Förhandsvisning   /   Kontrollera mellan mätarna" }
+            Text { x: 20; y: 685; width: parent.width-40; wrapMode: Text.Wrap; color: muted; font.pixelSize: 16
+                text: rxLast===4?"Syns hörnen 1–4 mellan mätarna?":"Verifierad "+rxVerified+"    /    Skärmval "+rxOffer+"    /    Kartbilder "+rxMaps+"    /    Bildfel "+rxErrors }
+
         }
         Item {
             visible: ready && mapPage
@@ -917,10 +966,12 @@ Item {
             Column {
                 x: 44; y: panel.height/2-166; width: panel.width-88; spacing: 19
                 Text { text: "Står bilen parkerad?"; color: ink; font.pixelSize: 30; font.bold: true }
-                Text { text: confirm>=70?"CarPlay   /   "+rxLabel:["","A    Egen mediakälla","B    Förardisplay","C    Pektest","B   Mätning   /   A   Format   /   C   Video och tryck","B    Separat testbild","A    Åtta kartbilder","C    Lokal H.264-video","D    Testton","","A    Tre bildformat","B    Läs instrumenttyp och vy","Demo    /    30 sekunder","GPX    /    Uppspelning","GPX    /    Bilens GPS","Bilens GPS    /    15 sekunder","Biltest    /    ca 35 sekunder","Bildserien    /    ca 35 sekunder","GPS och rutt    /    20 sekunder","Kartläge    /    Endast läsning"][confirm]
+                Text { text: confirm>=73?wideTitle(confirm-70)+"   /   640 × 480":confirm>=70?"CarPlay   /   "+rxLabel:["","A    Egen mediakälla","B    Förardisplay","C    Pektest","B   Mätning   /   A   Format   /   C   Video och tryck","B    Separat testbild","A    Åtta kartbilder","C    Lokal H.264-video","D    Testton","","A    Tre bildformat","B    Läs instrumenttyp och vy","Demo    /    30 sekunder","GPX    /    Uppspelning","GPX    /    Bilens GPS","Bilens GPS    /    15 sekunder","Biltest    /    ca 35 sekunder","Bildserien    /    ca 35 sekunder","GPS och rutt    /    20 sekunder","Kartläge    /    Endast läsning"][confirm]
                     color: accent; font.pixelSize: 20; font.bold: true }
                 Text { width: parent.width; height: 133; color: muted; font.pixelSize: 20; wrapMode: Text.Wrap
-                    text: confirm>=70?"Koppla ur telefonen och stäng andra CarPlay-appar. Skärmbilder och kartor lagras tillfälligt och kan bli kvar vid fel. Musik kan pausas. Endast parkerat, utan ljud. Avsluta före körning.":
+                    text: confirm===74?"Testram i tio sekunder på mittskärmen och en separat 640 × 480-skärm om den finns. Ingen telefon behövs. Stoppa direkt om instrumenten påverkas. Ingen rörelsekontroll.":
+                        confirm===73?"Anslut efter start och välj en rutt i Apple Kartor. Provet pågår i 60 s utan ljud. Kartbilder sparas tillfälligt och kan bli kvar vid fel. Avsluta före körning. Ingen rörelsekontroll.":
+                        confirm>=70?"Koppla ur telefonen och stäng andra CarPlay-appar. Skärmbilder och kartor lagras tillfälligt och kan bli kvar vid fel. Musik kan pausas. Endast parkerat, utan ljud. Avsluta före körning.":
                         (useAlbum && (confirm===13 || confirm===14)?"Tillfälliga bilder kan visa hela spåret och bli kvar vid fel. ":"")+
                         (confirm===19?"Läser lokala värden två gånger. Inga inställningar ändras. Ingen GPS eller ljudkälla används. ":"")+
                         (confirm===16 || confirm===17?"20 teststeg i mediarutan. Musik kan pausas. Titta mellan mätarna. ":"")+

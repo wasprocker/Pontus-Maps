@@ -176,6 +176,22 @@ class DisplayTest : public QObject {
     HANDLE rxChild=0;
     unsigned rxId,rxType,rxFrame,rxMap,rxSeen,rxPulse,rxChanged,rxWait,rxPulseOk;
     bool rxHeld;
+    int wideRoute;
+    void wideState(int code) {
+        wideRoute=code; prop("wideRoute",code);
+    }
+    void wideCheck() {
+        int w=0,h=0,api=-1;
+        int state=querySecondary(w,h,api);
+        int count=preview.screenCount();
+        prop("wideQt",count);prop("wideW",w);prop("wideH",h);
+        wideState(state!=2 || w!=640 || h!=480 || api!=15?-6:count==2?0:-2);
+    }
+    void wideShow(int seq) {
+        prop("wideFrame",seq);
+        if(wideRoute==0) wideState(preview.start(secondPath,(int)rxId,seq));
+        else if(wideRoute==1 && preview.valid()) preview.image((int)rxId,seq);
+    }
     bool rxWrite(const wchar_t *file,unsigned data,bool fresh=false) {
         wchar_t path[96]; wsprintfW(path,L"%s\\%s",rxBase,file);
         HANDLE h=CreateFileW(path,GENERIC_WRITE,0,0,fresh?CREATE_NEW:CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,0);
@@ -192,6 +208,7 @@ class DisplayTest : public QObject {
         owns=requested=false;
     }
     void rxClose() {
+        if(rxType>=3) {preview.hide();prop("wideFrame",0);}
         prop("rxPicture",0);
         rxRelease();
         if(rxBase[0]) {
@@ -202,7 +219,7 @@ class DisplayTest : public QObject {
                 wsprintfW(path,L"%s\\screen%u.bmp",rxBase,i);
                 if(ihu_file_exists(path)) DeleteFileW(path);
                 if(i<=64) {
-                    wsprintfW(path,L"%s\\map%u.png",rxBase,i);
+                    wsprintfW(path,rxType==3?L"%s\\wide%u.bmp":L"%s\\map%u.png",rxBase,i);
                     if(ihu_file_exists(path)) DeleteFileW(path);
                 }
             }
@@ -217,6 +234,14 @@ class DisplayTest : public QObject {
         prop("activeTest",20);prop("rxId",rxId);prop("rxPhase",1);
         for(auto s:rxFields) prop(s,0);
         prop("rxClean",1);prop("rxPosted",0);prop("rxPicture",0);prop("rxAudio",0);
+        prop("wideFrame",0);wideState(0);
+        prop("rxSeconds",kind==4?10:60);
+        if(kind>=3) wideCheck();
+        if(kind==4) {
+            timer=startTimer(120,Qt::CoarseTimer);
+            if(!timer){rxEnd(-3);return;}
+            prop("rxPhase",7);wideShow(-1);return;
+        }
         wchar_t exe[280],args[48];
         wsprintfW(exe,L"%sPontusRX.exe",packageDir);
         if(!packageDir[0] || !ihu_file_exists(exe)) {rxEnd(-1);return;}
@@ -231,7 +256,15 @@ class DisplayTest : public QObject {
         CloseHandle(pi.hThread);rxChild=pi.hProcess;
     }
     void rxTick(unsigned ms) {
+        if(rxType>=3 && wideRoute==1 && !preview.valid()) {
+            wideState(-5);rxEnd(23);return;
+        }
+        if(rxType==4) {
+            if(ms>=10000) {rxEnd(21);return;}
+            prop("rxSeconds",10-ms/1000);return;
+        }
         if(ms>=60000) {rxEnd(21);return;}
+        if(rxType==3 && rxMap && ms-rxSeen>2500) {rxEnd(24);return;}
         if(ms-rxPulse>=500) {
             rxPulse=ms;
             if(rxWrite(L"pulse",GetTickCount())) rxPulseOk=ms;
@@ -255,7 +288,19 @@ class DisplayTest : public QObject {
         for(unsigned j=0;j<12;j++) prop(rxFields[j],(int)info[j+2]);
         if(info[1]>=10) {rxEnd(info[1]);return;}
         if(WaitForSingleObject(rxChild,0)==0) {rxEnd(-4);return;}
-        if(info[6]!=1 || info[1]!=6) return;
+        if(info[6]!=1 || info[1]!=6) {
+            if(rxType==3 && rxMap) rxEnd(20);
+            return;
+        }
+        if(rxType==3) {
+            if(info[11]>rxMap) {
+                wsprintfW(path,L"%s\\wide%u.bmp",rxBase,info[11]);
+                if(!ihu_file_exists(path)) return;
+                rxMap=info[11];rxSeen=ms;
+                wideShow((int)rxMap);
+            }
+            return;
+        }
         if(rxType!=2 && info[10]>rxFrame) {
             rxChanged=ms;rxFrame=info[10];prop("rxPicture",(int)rxFrame);
         }
@@ -806,7 +851,7 @@ public:
             }
             return;
         }
-        if(!mode && which>=70 && which<=72) {rxStart(which-70);return;}
+        if(!mode && which>=70 && which<=74) {rxStart(which-70);return;}
         if(which>=40 && which<=45) { control(which); return; }
         if(mode) return;
         wholeMap=which>=32 && which<=34;
