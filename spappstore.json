@@ -6,17 +6,27 @@
     {
       "id": "0x000000B8",
       "name": "Pontus Maps",
-      "version": "0.1.1",
-      "versionCode": 101,
-      "summary": "IHU 3.0 parked test. Measures the second display surface and requests media focus for artwork. No live navigation.",
+      "version": "0.2.0",
+      "versionCode": 200,
+      "summary": "IHU 3.0 parked test. Combined display, audio and touch checks for fullscreen CarPlay development. No live CarPlay or navigation.",
       "author": "wasprocker",
-      "url": "packages/0x000000B8-0.1.1.zip",
-      "size": 144340,
-      "sha256": "021f2deaf23948aaf30b1761fefbf96136a8075366355960da04d19082002679",
+      "url": "packages/0x000000B8-0.2.0.zip",
+      "size": 147156,
+      "sha256": "aa2f9b8ca4ca8a5b7fb874ce417f6ae58bcff0d39fcb03bbb4ea8bd81f4274fe",
       "ihu": [
         "3.0"
       ],
       "versions": [
+        {
+          "version": "0.1.1",
+          "versionCode": 101,
+          "url": "packages/0x000000B8-0.1.1.zip",
+          "size": 144340,
+          "sha256": "021f2deaf23948aaf30b1761fefbf96136a8075366355960da04d19082002679",
+          "ihu": [
+            "3.0"
+          ]
+        },
         {
           "version": "0.1.0",
           "versionCode": 100,
