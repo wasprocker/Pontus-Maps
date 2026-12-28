@@ -101,8 +101,8 @@ def publish_folder():
     repo.mkdir(exist_ok=True)
     index=repo/'spappstore.json'
     index.write_text(json.dumps(dict(format=1,name="Pontus Maps",discoverable=False,apps=[])),encoding='utf-8')
-    tool('add',repo,pkg,'--summary','Parked IHU 3.0. Moving route via album art or turn arrows. GPX replay and GPS test. No factory map activation or CarPlay route import.')
-    for version in ('0.6.0','0.5.0','0.4.0','0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
+    tool('add',repo,pkg,'--summary','Parked IHU 3.0. Close-up, overview and arrows via album art. Pause and seek demo or GPX. No factory map activation or CarPlay route import.')
+    for version in ('0.7.0','0.6.0','0.5.0','0.4.0','0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
         old=root/'packages'/('0x000000B8-'+version+'.zip')
         if old.exists():
             tool('add',repo,old,'--older','--version',version,'--ihu','3.0')
@@ -121,7 +121,7 @@ if __name__=='__main__':
         subprocess.check_call([str(work/'course_check')],cwd=pkg)
         # Match the proven RGB album format for the bundled 30 s demo.
         frames=[]
-        for i in range(28):
+        for i in range(56):
             path=pkg/('route%d.png'%i)
             with Image.open(path) as src:
                 src.load()
@@ -129,12 +129,19 @@ if __name__=='__main__':
                 im=src.convert('RGB')
             frames.append(im)
             im.save(path,optimize=True)
-        assert len({im.tobytes() for im in frames})>=24
-        assert frames[0].getpixel((117,23))==(76,248,203)
-        assert frames[8].getpixel((43,23))==(76,248,203)
-        assert frames[-1].getpixel((80,113))==(4,13,26)
-        strip=Image.new('RGB',(4*160,160))
-        for j,i in enumerate([0,5,8,27]): strip.paste(frames[i],(160*j,0))
+        assert len({im.tobytes() for im in frames})==56
+        assert frames[0].getpixel((117,13))==(76,248,203)
+        assert frames[8].getpixel((43,26))==(76,248,203)
+        assert frames[27].getpixel((80,113))==(4,13,26)
+        # Location is north-up in the overview. At 160m the position must
+        # have advanced north; at 300m it should have moved east.
+        for i,x,y in [(0,61,129),(8,61,84),(15,99,84)]:
+            assert frames[28+i].getpixel((x,y))==(32,111,240)
+        assert frames[-1].getpixel((99,17))==(4,13,26)
+        strip=Image.new('RGB',(4*160,320))
+        for j,i in enumerate([0,8,15,27]):
+            strip.paste(frames[i],(160*j,0))
+            strip.paste(frames[i+28],(160*j,160))
         strip.save(work/'album.png')
         from video_test import make_clip
         make_clip(pkg,work)

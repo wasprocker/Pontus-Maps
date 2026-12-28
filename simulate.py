@@ -223,7 +223,7 @@ def test(tmp,exe,missing_blue=False):
             assert fields[0]=='Pontus Maps' and fields[2].startswith('Kvar ')
             if fields[4].startswith(APP+'route') or fields[4] in covers:
                 if fields[4] in covers: assert covers[fields[4]]
-                else: assert 0<=int(fields[4][len(APP+'route'):-4])<=27
+                else: assert 0<=int(fields[4][len(APP+'route'):-4])<=55
                 calls.append(fields[4])
                 return int(mode!='reject_album')
             assert fields[4].startswith(APP+'nav') and fields[4].endswith('.png')
@@ -251,7 +251,7 @@ def test(tmp,exe,missing_blue=False):
         if p.wstr(p.arg(0)).startswith(APP+'nav'): return 0x80
         if p.wstr(p.arg(0)).startswith(APP+'dist'): return arm.INVALID if missing_blue else 0x80
         if p.wstr(p.arg(0))==long_usb and mode=='long_usb': return 0x80
-        if p.wstr(p.arg(0))==usb and mode in ('replay','live','full','bad_gpx','oversize','late_fix','track_album','gps_album','short_album','no_temp','busy_album','swipe_album','lost_album'): return 0x80
+        if p.wstr(p.arg(0))==usb and mode in ('replay','live','full','bad_gpx','oversize','late_fix','track_album','gps_album','short_album','no_temp','busy_album','swipe_album','lost_album','overview_track','overview_live','private_arrows','arrival_hold'): return 0x80
         if p.wstr(p.arg(0)) in (APP+'screen.mp4',APP+'small.mp4',APP+'wide.mp4',APP+'frames.png'):
             return arm.INVALID if missing_blue and p.wstr(p.arg(0))==APP+'wide.mp4' else 0x80
         if p.wstr(p.arg(0))==APP+'qml\\Second.qml': return 0x80
@@ -574,6 +574,70 @@ def test(tmp,exe,missing_blue=False):
         mode='retry_cleanup'
         start(15); emit('cancelAsked')
         assert not covers and val('albumClean')==1
+        for mode,action in [('overview_demo',32),('change_view',22),('pause_limit',22),
+                            ('pause_focus',12),('pause_home',22),('overview_track',33),
+                            ('overview_live',34),('private_arrows',13),('arrival_hold',23)]:
+            events.clear(); calls.clear(); rendered.clear()
+            assert not covers
+            start(action); advance(180)
+            if action==34:
+                fix(); advance(500); fix(); advance(500)
+            assert events[-1]=='request' and not calls,(mode,prop,events)
+            audio(4,1); advance(250)
+            assert val('navSent')==1,(mode,prop,calls)
+            if mode=='overview_demo':
+                assert calls==[APP+'route28.png']
+                start(44); advance(1600)
+                assert val('navPaused')==1 and val('navSeconds')==0
+                before=len(calls); advance(8000)
+                assert len(calls)==before
+                start(45); advance(1250)
+                assert calls[-1]==APP+'route38.png' and val('navDistance')==100
+                start(43); start(43); advance(1250)
+                assert calls[-1]==APP+'route28.png'
+                start(45); start(45); start(45); advance(1250)
+                assert calls[-1]==APP+'route55.png' and val('navLeft')==0
+                start(44); advance(3400)
+                assert val('navState')==2
+            elif mode=='change_view':
+                start(41); advance(1200)
+                assert val('albumFrame')>=28
+                start(42); advance(1200)
+                assert calls[-1]==2 and val('albumFrame')==-1
+                start(40); advance(1200)
+                assert 0<=val('albumFrame')<28 and val('albumSent')==val('navSent')-1
+            elif mode.startswith('pause_'):
+                start(44); advance(1200)
+                if mode=='pause_limit':
+                    advance(121000); assert val('navState')==5
+                elif mode=='pause_focus':
+                    audio(6,0); advance(200)
+                    assert val('navState')==-11 and events[-1]=='stopped'
+                else:
+                    layout(2); layout(4)
+                    assert val('navState')==3
+            elif mode=='overview_track':
+                assert covers and len(rendered)==1
+                start(44); start(40); advance(1300)
+                assert val('navPaused')==1 and len(set(rendered))==2
+            elif mode=='overview_live':
+                start(44); start(45); start(40); advance(1200)
+                assert not val('navPaused') and len(set(rendered))==2 and val('navPercent')==0
+                advance(4000)
+                assert val('navState')==-35
+            elif mode=='private_arrows':
+                start(41); advance(1500)
+                assert not val('allowMap') and not covers and not rendered and calls[-1]==2
+            elif mode=='arrival_hold':
+                advance(61100)
+                assert val('navPercent')==100 and val('albumStatus')==1 and calls[-1] in covers
+                advance(3000)
+                assert val('navState')==2
+            if val('activeTest'): emit('cancelAsked')
+            assert events.count('request')==1 and not val('navPaused') and not covers
+            if mode!='pause_focus': assert events.count('release')==1 and calls[-1]==''
+            results['cover_'+mode]=[val('navState'),val('navSent'),val('albumSent')]
+            proc.check_all()
         for mode,action,want in [('full',16,2),('partial_bench',17,2),('long_usb',18,2),('bad_gpx',18,2),
                                   ('oversize',18,2),('no_gps_data',18,2),('zero',18,2),('drop',18,2),
                                   ('ask_fails',16,2),('timeout',16,2),('lost_bench',16,-11),
@@ -658,7 +722,7 @@ if __name__=='__main__':
     assert hashlib.sha256(archive.read_bytes()).hexdigest()==app['sha256']
     with tempfile.TemporaryDirectory() as tmp, ZipFile(archive) as z:
         assert z.testzip() is None
-        for i in range(28): assert z.read('route%d.png'%i)==(BUILD/'pkg'/('route%d.png'%i)).read_bytes()
+        for i in range(56): assert z.read('route%d.png'%i)==(BUILD/'pkg'/('route%d.png'%i)).read_bytes()
         for i in range(1,4): assert z.read('dist%d.png'%i)==(BUILD/'pkg'/('dist%d.png'%i)).read_bytes()
         for i in range(5): assert z.read('nav%d.png'%i)==(BUILD/'pkg'/('nav%d.png'%i)).read_bytes()
         for f in (EXE,'blue.png','orange.png','map.png','qml/main.qml','qml/Viewport.js','ManifestFile.ini'):

@@ -10,15 +10,21 @@ Lägg till `wasprocker/Pontus-Maps` manuellt i Homebrew under Repositories. Väl
 
 Det finns ingen automatisk kontroll av hastighet eller växelläge. Avsluta före körning. Avbryt direkt om instrumenten beter sig oväntat.
 
-### Minikarta via albumomslaget i 0.7.0
+### Tre vyer via albumomslaget i 0.8.0
 
-Välj **Visa nuvarande media** i Sensus. I Pontus Maps väljer du **Minikarta → Visa demo** med bilen parkerad. Du behöver varken telefon eller USB. Demot visar en fiktiv sträcka i 30 sekunder. Jämför bilderna i mediarutan och på mittskärmen. Sensus kan godkänna bilden utan att den syns. Välj **Pilar** om bilden fastnar. Musiken kan pausas. Återställ din vanliga ljudkälla efteråt.
+Välj **Visa nuvarande media** i Sensus. I Pontus Maps väljer du **Översikt → Visa demo** med bilen parkerad. Du behöver varken telefon eller USB. Demot visar en fiktiv sträcka i 30 sekunder. Jämför bilderna i mediarutan och på mittskärmen. Sensus kan godkänna bilden utan att den syns. Välj **Pilar** om bilden fastnar. Musiken kan pausas. Återställ din vanliga ljudkälla efteråt.
 
-![Fyra bilder från det syntetiska demot](preview/album.png)
+* **Nära** håller spårets riktning uppåt med fast skala. Nästa sväng närmar sig den blå pilen.
+* **Översikt** visar hela spåret med norr uppåt. Den blå punkten flyttar sig mot den orange målringen.
+* **Pilar** visar nästa riktningsändring. Om du startar ett eget GPX-spår med Pilar används inga tillfälliga kartbilder. Starta om med en kartvy för att tillåta dem.
 
-Blå markör visar positionen på spåret, grönt visar den återstående vägen, grått den passerade och orange nästa beräknade riktningsändring eller mål. Linjen längst ned visar hur långt spåret har kommit. Bilden roteras efter spårets riktning. Mediarutan har den storlek som Sensus väljer. Appen aktiverar inget navigationspaket.
+Byt vy medan demot eller GPX-uppspelningen pågår. Pausa och hoppa tio sekunder åt gången för att jämföra samma punkt. Efter två minuter avslutas visningen även vid paus. GPS-matchning har ingen tidsstyrning för uppspelning. Knappen **Öppna appen** gäller Pontus Maps. CarPlay behåller sin befintliga storlek.
 
-För **Spela upp** och **Matcha** ritas den egna GPX-linjen på huvudenheten. Appen försöker behålla högst tre tillfälliga PNG-bilder i `\\Temp` med unika namn. De innehåller en del av spårets form utan koordinater. Appen försöker radera dem när visningen avslutas. Vid strömavbrott, krasch eller låst fil kan bilder bli kvar. Välj **Pilar** för att undvika bildfiler från din rutt. Om en bild inte kan sparas eller Sensus nekar den används pilbilder för resten av körningen. GPS-bortfall, vybyte eller förlorat ljudfokus avbryter testet.
+![Nära och Översikt vid samma fyra punkter under demot](preview/album.png)
+
+Blå markör visar positionen på spåret, grönt visar den återstående vägen, grått den passerade och orange nästa beräknade riktningsändring eller mål. Linjen längst ned visar hur långt spåret har kommit. Mediarutan har den storlek som Sensus väljer. Appen aktiverar inget navigationspaket.
+
+För **Spela upp** och **Matcha** ritas den egna GPX-linjen på huvudenheten. Appen försöker behålla högst tre tillfälliga PNG-bilder i `\\Temp` med unika namn. De kan visa hela spårets form utan utskrivna koordinater. Appen försöker radera dem när visningen avslutas. Vid strömavbrott, krasch eller låst fil kan bilder bli kvar. Välj **Pilar** för att undvika bildfiler från din rutt. Om en bild inte kan sparas eller Sensus nekar den växlar appen till pilar. Du kan välja kartvyn igen. GPS-bortfall, vybyte eller förlorat ljudfokus avbryter testet.
 
 ### Kartläge i 0.6.0
 
@@ -85,7 +91,7 @@ En kort, mjukt tonad signal på ungefär 60 ms skickas bara till Sensus musikkan
 
 ### Mottagare för helskärm
 
-Målet är Apple CarPlay på mittskärmen oberoende av förardisplayen. [OpenIHU för 3.0](https://github.com/x119/OpenIHU/tree/main/docs/carplay-fullscreen) beskriver bildformaten. `Receiver.h` testar videodelen vid bygge. Den läser längdprefixade AVC-enheter i kompletta sampel, kontrollerar storlek, väntar på SPS, PPS och nyckelbild och lämnar Annex B till en avkodare. Testet i `video_test.py` genererar en egen sekvens, kör den genom mottagarkoden och kontrollerar alla 90 avkodade bilder efter ompaketering. Byggdatorn använder FFmpeg och en C++-kompilator. På Sensus körs lokala filmer och en bildserie. Qt-testet använder simulerad spelarstatus. Faktisk uppspelning måste kontrolleras i bilen. Transport, iPhone-session, strömmande avkodning, ljud och återföring av tryck till telefonen återstår. Inga ändringar görs i bilens firmware.
+Pontus Maps ändrar inte CarPlays storlek. Följande äldre tester av lokal video finns kvar för felsökning. [OpenIHU för 3.0](https://github.com/x119/OpenIHU/tree/main/docs/carplay-fullscreen) beskriver bildformaten. `Receiver.h` testar videodelen vid bygge. Den läser längdprefixade AVC-enheter i kompletta sampel, kontrollerar storlek, väntar på SPS, PPS och nyckelbild och lämnar Annex B till en avkodare. Testet i `video_test.py` genererar en egen sekvens, kör den genom mottagarkoden och kontrollerar alla 90 avkodade bilder efter ompaketering. Byggdatorn använder FFmpeg och en C++-kompilator. På Sensus körs lokala filmer och en bildserie. Qt-testet använder simulerad spelarstatus. Faktisk uppspelning måste kontrolleras i bilen. Transport, iPhone-session, strömmande avkodning, ljud och återföring av tryck till telefonen återstår. Inga ändringar görs i bilens firmware.
 
 Referenser för ljud och bild är [ljudfokus](https://github.com/aaayd/SensusAndroidAutoPlus/blob/main/src/sound.c), [återlämning](https://github.com/klusekP/SensusCarPlay-Source/blob/main/src/voice.h) och [grafik på IHU 3.0](https://github.com/aaayd/SensusAndroidAutoPlus/blob/main/src/clusterout.c). Den separata fönstervägen använder Qt och har inte verifierats i bil.
 

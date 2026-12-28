@@ -39,7 +39,48 @@ struct AlbumMap {
             if(twice<=dx) { e+=dx; y+=y<v?1:-1; }
         }
     }
-    void draw(Byte *image,const Course &c,double pos) {
+    // Fixed north-up projection for the entire track. A single scale keeps
+    // the position moving even when a bend is far from the next one.
+    void overview(Byte *image,const Course &c,double pos) {
+        double west=c.p[0].x,east=west,south=c.p[0].y,north=south;
+        for(int i=1;i<c.n;i++) {
+            double x=c.p[i].x,y=c.p[i].y;
+            if(x<west) west=x;
+            if(x>east) east=x;
+            if(y<south) south=y;
+            if(y>north) north=y;
+        }
+        double span=east-west>north-south?east-west:north-south;
+        double scale=112/(span>0?span:1);
+        double cx=(west+east)/2,cy=(south+north)/2;
+        for(int y=0;y<W;y++) {
+            Byte *row=image+y*(W+1);
+            row[0]=0;
+            for(int x=0;x<W;x++) row[x+1]=(x%32==16 || y%32==8)?1:0;
+        }
+        int px=0,py=0;
+        for(int pass=0;pass<2;pass++) {
+            for(int i=1;i<c.n;i++) {
+                const Course::Point &a=c.p[i-1],&b=c.p[i];
+                int x=X+int((a.x-cx)*scale),y=73-int((a.y-cy)*scale);
+                int u=X+int((b.x-cx)*scale),v=73-int((b.y-cy)*scale);
+                if(!pass) line(image,x,y,u,v,8,4);
+                else if(a.s<=pos && (pos<b.s || i==c.n-1)) {
+                    double t=(pos-a.s)/(b.s-a.s);
+                    px=X+int((a.x-cx+(b.x-a.x)*t)*scale);
+                    py=73-int((a.y-cy+(b.y-a.y)*t)*scale);
+                    line(image,x,y,px,py,5,2);
+                    line(image,px,py,u,v,5,3);
+                } else line(image,x,y,u,v,5,b.s<=pos?2:3);
+            }
+        }
+        int fx=X+int((c.p[c.n-1].x-cx)*scale),fy=73-int((c.p[c.n-1].y-cy)*scale);
+        disc(image,fx,fy,12,4); disc(image,fx,fy,9,5); disc(image,fx,fy,4,4);
+        disc(image,px,py,15,4); disc(image,px,py,12,7);
+        disc(image,px,py,9,c.total()-pos<0.5?5:6);
+        if(c.total()-pos<0.5) disc(image,px,py,4,4);
+    }
+    void closeUp(Byte *image,const Course &c,double pos) {
         for(int y=0;y<W;y++) {
             Byte *row=image+y*(W+1);
             row[0]=0;
@@ -56,7 +97,7 @@ struct AlbumMap {
         int target=seg;
         while(target<c.n-1 && !c.p[target].turn) ++target;
         double ahead=c.p[target].s-pos;
-        double zoom=ahead<90?1.0:ahead>240?0.375:90/ahead;
+        double zoom=0.625;
         double range=145/zoom;
         // Limit even very long segments to the visible neighbourhood.
         for(int layer=0;layer<2;layer++) {
@@ -79,7 +120,7 @@ struct AlbumMap {
                 }
             }
         }
-        if(ahead<=240) {
+        if(ahead<=165) {
             double x=c.p[target].x-cx,y=c.p[target].y-cy;
             int tx=X+int((x*uy-y*ux)*zoom),ty=Y-int((x*ux+y*uy)*zoom);
             disc(image,tx,ty,12,4); disc(image,tx,ty,9,5);
@@ -88,14 +129,11 @@ struct AlbumMap {
         disc(image,X,Y,20,4); disc(image,X,Y,17,6);
         for(int j=0;j<=20;++j) for(int x=-j/2;x<=j/2;++x)
             if(j<=15+absInt(x)/2) image[(Y-11+j)*(W+1)+1+X+x]=7;
-        int progress=int(135*pos/c.total());
-        line(image,12,151,147,151,3,1);
-        line(image,12,151,12+progress,151,3,3);
         if(c.total()-pos<0.5) { disc(image,X,Y,12,5); disc(image,X,Y,6,4); }
     }
-    unsigned render(const Course &c,double pos) {
+    unsigned render(const Course &c,double pos,bool whole=false) {
         size=0;
-        if(c.n<2 || !(pos>=0 && pos<=c.total())) return 0;
+        if(c.n<2 || c.total()<=0 || !(pos>=0 && pos<=c.total())) return 0;
         for(unsigned i=0;i<256;++i) {
             unsigned v=i;
             for(int j=0;j<8;j++) v=(v>>1)^((v&1)?0xedb88320u:0);
@@ -112,7 +150,10 @@ struct AlbumMap {
         png[size++]=0x78; png[size++]=1; png[size++]=1;
         word(((rawSize&255u)<<24)|((rawSize>>8)<<16)|((255u-(rawSize&255u))<<8)|(255u-(rawSize>>8)));
         Byte *image=png+size;
-        draw(image,c,pos);
+        if(whole) overview(image,c,pos); else closeUp(image,c,pos);
+        int progress=int(135*pos/c.total());
+        line(image,12,151,147,151,3,1);
+        line(image,12,151,12+progress,151,3,3);
         unsigned a=1,b=0;
         for(int i=0;i<rawSize;i++) {
             a+=image[i]; if(a>=65521) a-=65521;

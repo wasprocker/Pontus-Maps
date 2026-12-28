@@ -150,11 +150,11 @@ static bool clearAlbum() {
     memset(&album,0,sizeof album);
     return ok;
 }
-static bool makeAlbum(char *out,int session,int number,double at) {
+static bool makeAlbum(char *out,int session,int number,double at,bool whole) {
     int index=number%3;
     if(!clearAlbumSlot(index)) return false;
     wchar_t *path=albumPaths[index];
-    unsigned n=album.render(course,at);
+    unsigned n=album.render(course,at,whole);
     if(!n) return false;
     wsprintfW(path,L"\\Temp\\PMB8_%d_%d.png",session,number);
     // Never open an existing file for writing or claim ownership on failure.
@@ -185,7 +185,26 @@ class DisplayTest : public QObject {
     unsigned navTick,navSeen,navFresh,navFocus,navGood;
     int navFormat;
     double navAt;
-    bool navHasFix,withMap;
+    bool navHasFix,withMap,wholeMap,allowMap,paused,dirty;
+    unsigned playClock,clockTick;
+    int acceptedCovers;
+    unsigned duration() const { return mode==12?27000u:60000u; }
+    void control(int which) {
+        if(mode<12 || mode>14 || !owns || !sent || focusStatus()!=1) return;
+        if(which<=42) {
+            if(which!=42 && !allowMap) return;
+            wholeMap=which==41; withMap=which!=42;
+            currentFrame=-1;
+            prop("albumStatus",0);
+        } else {
+            if(mode==14) return;
+            if(which==44) { paused=!paused; prop("navPaused",paused?1:0); }
+            else if(which==43) playClock=playClock>10000?playClock-10000:0;
+            else if(which==45) playClock=playClock+10000>duration()?duration():playClock+10000;
+            clockTick=GetTickCount()-began;
+        }
+        dirty=true;
+    }
     int albumSession;
     wchar_t packageDir[260];
     char currentCover[288];
@@ -195,6 +214,7 @@ class DisplayTest : public QObject {
         if(mode==12) {
             unsigned frame=play/1000;
             if(frame>27) frame=27;
+            if(wholeMap) frame+=28;
             wchar_t path[288];
             if(!packageDir[0]) return false;
             wsprintfW(path,L"%sroute%d.png",packageDir,frame);
@@ -208,7 +228,7 @@ class DisplayTest : public QObject {
         }
         // Keep a still image while parked with a stable fix.
         if(currentFrame>=0 && Course::mag(coverAt-navAt)<0.5) return true;
-        if(!makeAlbum(currentCover,albumSession,sent,navAt)) return false;
+        if(!makeAlbum(currentCover,albumSession,sent,navAt,wholeMap)) return false;
         coverAt=navAt; currentFrame=sent;
         return true;
     }
@@ -330,7 +350,12 @@ class DisplayTest : public QObject {
         if(suite.media!=1 && suite.gps!=1) finish(2);
     }
     void startNav() {
-        currentFrame=-1;
+        currentFrame=-1; acceptedCovers=0;
+        allowMap=mode==12 || withMap;
+        paused=dirty=false;
+        playClock=clockTick=0;
+        prop("navPaused",0); prop("navSeconds",0);
+        prop("allowMap",allowMap?1:0);
         albumSession=(int)(GetTickCount()&0x7fffffffu);
         prop("albumSession",albumSession); prop("albumFrame",-1);
         prop("albumStatus",0); prop("albumSent",0);
@@ -413,13 +438,23 @@ class DisplayTest : public QObject {
             navFocus=ms;
             prop("navState",4);
         }
-        if(sent && ms-navTick<1000) return;
-        navTick=ms;
-        unsigned play=ms-navFocus;
         if(mode<14) {
-            unsigned duration=mode==12?27000u:60000u;
-            if(play>=duration+3000) { finish(2); return; }
-            navAt=course.total()*play/duration;
+            // Hard wall limit remains active during pause and repeated seeks.
+            if(ms-navFocus>=120000u) { finish(5); return; }
+            if(sent && !paused) playClock+=ms-clockTick;
+            clockTick=ms;
+            if(playClock>=duration()+3000) { finish(2); return; }
+            if(paused && !dirty) return;
+        }
+        if(sent && ms-navTick<1000) return;
+        navTick=ms; dirty=false;
+        unsigned play=playClock;
+        if(mode<14) {
+            if(play>duration()) play=duration();
+            // The demo image and text must refer to the same whole second.
+            if(mode==12) play=play/1000*1000;
+            navAt=play==duration()?course.total():course.total()*play/duration();
+            prop("navSeconds",(int)(play/1000));
         }
         Course::Cue c=course.cue(navAt);
         const char *names[]={"Fortsatt","Vanster","Hoger","Mal","Vandning"};
@@ -439,7 +474,7 @@ class DisplayTest : public QObject {
             if(focusStatus()!=1) { finish(-11); return; }
             if(send(dim,&a,&b,&r,&d,&path)&255) {
                 prop("albumFrame",currentFrame);
-                prop("albumSent",sent+1);
+                prop("albumSent",++acceptedCovers);
                 prop("albumStatus",1);
             } else {
                 withMap=false;
@@ -535,6 +570,7 @@ class DisplayTest : public QObject {
         owns=false;
         if(mode>=12) {
             prop("navIcon",-1);
+            prop("navPaused",0);
             if(mode<=15) {
                 prop("albumFrame",-1);
                 prop("albumClean",clearAlbum()?1:-1);
@@ -650,9 +686,11 @@ public:
     }
     void stop() { if(mode) finish(3); }
     void run(int which) {
+        if(which>=40 && which<=45) { control(which); return; }
         if(mode) return;
-        withMap=which>=22 && which<=24;
-        if(withMap) which-=10;
+        wholeMap=which>=32 && which<=34;
+        withMap=wholeMap || (which>=22 && which<=24);
+        if(withMap) which-=wholeMap?20:10;
         if((which!=1 && which!=2 && which!=5 && which!=6 && which!=8 && which!=10 && which!=11 && (which<12 || which>19))) return;
         mode=which; last=0; sent=0;
         prop("activeTest",mode);

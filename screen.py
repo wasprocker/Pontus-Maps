@@ -162,8 +162,12 @@ click(670,119)
 assert not get('useAlbum')
 begin(620,360,12)
 assert asked.pop()==12
-click(545,119)
-assert get('useAlbum')
+click(470,119)
+assert get('useAlbum') and get('albumChoice')==1
+begin(620,360,12)
+assert asked.pop()==32
+click(300,119)
+assert get('albumChoice')==0
 for y,action in [(360,12),(440,15),(520,13),(600,14)]:
     begin(620,y,action)
     assert asked.pop()==(action+10 if action!=15 else 15)
@@ -171,10 +175,25 @@ for y,action in [(360,12),(440,15),(520,13),(600,14)]:
     if action==12:
         p('navIcon',2); p('navDistance',120); p('navLeft',500); p('navPercent',8)
         p('albumStatus',1); p('albumFrame',2); p('albumSent',3)
+        p('allowMap',1); p('navSeconds',2); p('navTotal',540)
         QTest.qWait(120); snapshot('nav')
+        click(360,390); assert asked.pop()==41
+        p('albumFrame',30)
+        click(365,528); assert asked.pop()==44
+        p('navPaused',1)
+        click(125,528); assert asked.pop()==43
+        click(615,528); assert asked.pop()==45
+        snapshot('overview')
+        click(610,390); assert asked.pop()==42
+        click(125,390); assert asked.pop()==40
+        p('navPaused',0)
         p('albumFrame',-1); p('albumStatus',-1)
         QTest.qWait(60); snapshot('album-fallback')
         p('albumStatus',0); p('albumSent',0)
+    if action==14:
+        p('navIcon',1); p('allowMap',0)
+        click(365,528); click(360,390)
+        assert asked==['full']
     click(630,40)
     assert asked.pop()=='stop'
     p('activeTest',0); p('navIcon',-1)

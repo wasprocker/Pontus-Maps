@@ -9,8 +9,8 @@ int main() {
     assert(!art.render(c,0));
     c.demo();
     assert(!art.render(c,-1) && !art.render(c,541));
-    for(int i=0;i<28;i++) {
-        unsigned n=art.render(c,i*20);
+    for(int i=0;i<56;i++) {
+        unsigned n=art.render(c,(i%28)*20,i>=28);
         assert(n>AlbumMap::rawSize && n<=sizeof art.png);
         char name[64];
         snprintf(name,sizeof name,"route%d.png",i);
@@ -46,5 +46,9 @@ int main() {
     c.n=0;
     for(int i=0;i<51;i++) assert(c.append(65+i*0.017,12));
     assert(c.prepare() && art.render(c,1200)>0 && art.render(c,c.total())>0);
+    assert(art.render(c,c.total()/2,true));
+    c.n=0;
+    for(int i=0;i<3000;i++) assert(c.append(65,12+i*0.00005));
+    assert(c.prepare() && art.render(c,0,true) && art.render(c,c.total(),true));
     puts("Route and album checks OK");
 }
