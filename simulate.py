@@ -730,6 +730,7 @@ def test(tmp,exe,missing_blue=False):
             return 1
         def rxwrite(p,t):
             assert p.arg(2)==4
+            if mode=='rx_busy' and log[-1]=='pulse' and log.count('pulse')==2: return 0
             if log[-1]=='tap': assert p.u32(p.arg(1))==374+428*1024
             p.w32(p.arg(3),4)
             return 1
@@ -744,7 +745,7 @@ def test(tmp,exe,missing_blue=False):
             WaitForSingleObject=lambda p,t:258,CloseHandle=lambda p,t:1)
         arm.CALLS[SET]=display
         for mode,action,want in [('rx_missing',70,-1),('rx_failed',70,-3),('rx_centre',71,22),
-            ('rx_map',72,22),('rx_pair',70,22),('rx_timeout',70,21),('rx_revoke',70,22),('rx_invalid',70,-5)]:
+            ('rx_map',72,22),('rx_pair',70,22),('rx_busy',70,22),('rx_timeout',70,21),('rx_revoke',70,22),('rx_invalid',70,-5)]:
             log.clear();events.clear();calls.clear();launched.clear()
             status[10]=246 if mode=='rx_invalid' else 4
             start(action);advance(300)
@@ -758,6 +759,8 @@ def test(tmp,exe,missing_blue=False):
                 else: assert not calls and not events
                 start(0x1000000+374+428*1024)
                 assert ('tap' in log)==(action!=72)
+                if mode=='rx_busy':
+                    advance(600);assert val('activeTest')==20 and log.count('pulse')>=3
                 if mode=='rx_revoke':
                     audio(6,0);advance(200)
                     assert events[-1]=='stopped' and val('rxAudio')==-2 and len(calls)==1
@@ -792,7 +795,7 @@ if __name__=='__main__':
         results=test(tmp,exe)
         arm.CALLS.update(saved)
         results.update(test(tmp,exe,True))
-    data={'scope':'Packaged ARM binary on simulated IHU 3.0. Simulated Qt, clock and display interfaces. No vehicle.',
+    data={'video':json.loads((BUILD/'dual.json').read_text()),'scope':'Packaged ARM binary on simulated IHU 3.0. Simulated Qt, clock and display interfaces. No vehicle.',
           'version':app['version'],'package_sha256':app['sha256'],'cases':results}
     (BUILD/'simulation.json').write_text(json.dumps(data,indent=2)+'\n')
     print(data)

@@ -6,7 +6,7 @@ Parkerad prototyp för Sensus IHU 3.0. Appen visar rörlig spårkarta eller svä
 
 Lägg till `wasprocker/Pontus-Maps` manuellt i Homebrew under Repositories. Välj Pontus Maps under Apps. Appen ligger utanför Discover och har eget ID `0x000000B8`. Avbryt om en annan app redan använder det ID:t. Pontus Diagnostics har ett separat ID.
 
-## 0.10.0 • Egen mottagare via USB
+## 0.10.1 • Egen mottagare via USB
 
 **Parkerat försök i högst 60 sekunder.** PontusRX ingår i paketet och körs bara på begäran. Inga andra Homebrew-appar behövs. Starta inte samtidigt med en annan mottagare. Originalet i Sensus kan hinna ansluta först. Stäng av delat Wi-Fi, använd bara din egen telefon och koppla ur den innan du startar testet. Huvudenheten måste redan ha CarPlay. Välj **Visa nuvarande media** i förardisplayen.
 
@@ -18,6 +18,8 @@ Lägg till `wasprocker/Pontus-Maps` manuellt i Homebrew under Repositories. Väl
 **Begränsningar** Ingen anslutning har verifierats på IHU 3.0. Testet ändrar inga brandväggsregler och stoppar inte Volvos mottagare. Om bilen stoppar inkommande trafik kan telefonen tacka ja utan att någon session startar. Upptäckt gäller en lokal CarPlay-tjänst via Bonjour och IPv6 link-local. Gränssnittet identifieras inte fysiskt som USB. Parkoppling sparas inte. Ingen ljuduppspelning, mikrofon eller Siri. Musik kan pausas. Den vanliga Sensus-ytan används, ingen ändring av navigationsutrustning. Programmet begär 748 × 856 och 640 × 480. I detta första prov visas huvudbilden nerskalad till 374 × 428 i hela appytan med upp till fyra bilder per sekund. Enkla tryck stöds. Kartan beskärs till mitten och visas i mediarutan med upp till en bild per sekund. Den kan vara för liten för att läsa.
 
 **Integritet** Huvudbild och karta kan visa privat information. Tillfälliga BMP- och PNG-bilder i `\\Temp\\PMX…` kan ligga kvar vid avbrott eller låsta filer. Ingen molnöverföring. Inga skärmbilder i rapporten.
+
+Byggtestet växlar mellan två syntetiska H.264-strömmar, 12 bilder per skärm. Den portabla C-avkodaren jämförs med FFmpeg för varje färgkanal. Testet körs på byggdatorn. ARM-simuleringen använder simulerade svar från mottagaren. Ingen telefon är ansluten i dessa tester.
 
 ![Pontus RX i simulatorn](preview/carplay.png)
 

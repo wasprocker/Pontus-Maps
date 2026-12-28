@@ -59,6 +59,65 @@ def adapt(sc,aa,tmp):
     # Provide the full modified sources for these three adaptations.
     return ['finder.h','session.h','decode.c']
 
+def dual_test(work,tmp,port,ff,files):
+    # Decode interleaved I/P pictures using the same two-slot source, portable C
+    # instead of ARM assembly. Compare every visible Y, U and V sample against
+    # a separate ffmpeg process. Both streams must survive a new key frame.
+    encoder=shutil.which("ffmpeg")
+    if not encoder:
+        from imageio_ffmpeg import get_ffmpeg_exe
+        encoder=get_ffmpeg_exe()
+    import struct
+    test=tmp/'dual.c'
+    test.write_text(r'''
+#include <stdlib.h>
+#include <stdio.h>
+#include <assert.h>
+#include <string.h>
+#include "h264_port.h"
+void *ihu_alloc(size_t n) { return calloc(1,n); }
+void ihu_free(void *p) { free(p); }
+void rx_select(unsigned);
+static unsigned char in[1048576+64];
+int main(void){
+    for(int k=0;k<12;k++) for(unsigned i=0;i<2;i++) {
+        unsigned n=0;
+        assert(fread(&n,4,1,stdin)==1 && n>0 && n<=1048576);
+        assert(fread(in,1,n,stdin)==n); memset(in+n,0,64);
+        rx_select(i);
+        if(k==0) assert(h264_open());
+        h264_picture a={0};
+        assert(h264_decode(in,n,&a)==1);
+        assert(a.w==(i?640:748) && a.h==(i?480:856));
+        for(int p=0;p<3;p++){
+            const unsigned char *ptr=p==0?a.y:p==1?a.u:a.v;
+            int w=p?a.w/2:a.w, h=p?a.h/2:a.h, stride=p?a.uv_row:a.y_row;
+            assert(ptr && stride>=w);
+            for(int j=0;j<h;j++) assert(fwrite(ptr+j*stride,1,w,stdout)==(size_t)w);
+        }
+        if(k==11) h264_close();
+    }
+    return 0;
+}
+''')
+    run('gcc','-O1','-w','-std=gnu11','-DHAVE_AV_CONFIG_H','-I',port,'-I',ff,
+        test,*files,'-lm','-o',work/'dual')
+    streams=[]
+    for w,h in [(748,856),(640,480)]:
+        data=subprocess.check_output([encoder,'-v','error','-f','lavfi','-i',f'testsrc2=size={w}x{h}:rate=12',
+            '-frames:v','12','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-bf','0','-g','6',
+            '-x264-params','aud=1:repeat-headers=1','-f','h264','-'])
+        raw=subprocess.check_output([encoder,'-v','error','-f','h264','-i','-','-pix_fmt','yuv420p','-f','rawvideo','-'],input=data)
+        cuts=[m.start() for m in re.finditer(b'\x00\x00\x00\x01\x09',data)]+[len(data)]
+        size=w*h*3//2
+        assert len(cuts)==13 and len(raw)==size*12
+        streams.append([(data[a:b],raw[i*size:(i+1)*size]) for i,(a,b) in enumerate(zip(cuts,cuts[1:]))])
+    pairs=[p for both in zip(*streams) for p in both]
+    source=b''.join(struct.pack('<I',len(p))+p for p,_ in pairs)
+    actual=subprocess.check_output([work/'dual'],input=source)
+    assert actual==b''.join(frame for _,frame in pairs),'Dual H.264 output mismatch'
+    return dict(centre=12,cluster=12,matched_bytes=len(actual),backend='host C')
+
 def build_rx(root,work,pkg):
     run('g++','-std=c++17','-Wall','-O2','rxcheck.cpp','-o',work/'rxcheck')
     run(work/'rxcheck')
@@ -87,7 +146,11 @@ def build_rx(root,work,pkg):
     lib=ff/'libavcodec'
     codecs='cabac golomb h2645_parse h2645_vui h2645data h264_cabac h264_cavlc h264_direct h264_loopfilter h264_mb h264_parse h264_picture h264_ps h264_refs h264_slice h264chroma h264data h264dec h264dsp h264idct h264pred h264qpel mathtables refstruct startcode vlc videodsp'
     neon='h264chroma_init_arm.c h264cmc_neon.S h264dsp_init_arm.c h264dsp_neon.S h264idct_neon.S h264pred_init_arm.c h264pred_neon.S h264qpel_init_arm.c h264qpel_neon.S hpeldsp_neon.S videodsp_armv5te.S videodsp_init_arm.c videodsp_init_armv5te.c'
-    jobs.extend((ffargs,f) for f in [lib/(c+'.c') for c in codecs.split()]+[ff/'libavutil/log2_tab.c',ff/'libavutil/reverse.c',tmp/'decode.c',port/'arm.S']+[lib/'arm'/c for c in neon.split()])
+    portable=[lib/(c+'.c') for c in codecs.split()]+[ff/'libavutil/log2_tab.c',ff/'libavutil/reverse.c',tmp/'decode.c']
+    import json
+    check=dual_test(work,tmp,port,ff,portable)
+    (work/'dual.json').write_text(json.dumps(check))
+    jobs.extend((ffargs,f) for f in portable+[port/'arm.S']+[lib/'arm'/c for c in neon.split()])
     jobs.insert(0,(tc.cxx+tc.cflags+tc.cxxflags+['-I',str(tmp),'-Wall'],root/'pontusrx.cpp'))
     def compile_one(arg):
         i,(args,f)=arg

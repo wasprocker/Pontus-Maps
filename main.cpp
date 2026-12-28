@@ -174,7 +174,7 @@ static const char *rxFields[]={"rxPhone","rxAsked","rxJoined","rxPaired","rxVeri
 class DisplayTest : public QObject {
     wchar_t rxBase[64];
     HANDLE rxChild=0;
-    unsigned rxId,rxType,rxFrame,rxMap,rxSeen,rxPulse,rxChanged,rxWait;
+    unsigned rxId,rxType,rxFrame,rxMap,rxSeen,rxPulse,rxChanged,rxWait,rxPulseOk;
     bool rxHeld;
     bool rxWrite(const wchar_t *file,unsigned data,bool fresh=false) {
         wchar_t path[96]; wsprintfW(path,L"%s\\%s",rxBase,file);
@@ -212,7 +212,7 @@ class DisplayTest : public QObject {
     }
     void rxEnd(int code) { prop("rxPhase",code); finish(3); }
     void rxStart(unsigned kind) {
-        rxBase[0]=0;rxType=kind;rxFrame=rxMap=rxSeen=rxPulse=rxChanged=rxWait=0;
+        rxBase[0]=0;rxType=kind;rxFrame=rxMap=rxSeen=rxPulse=rxChanged=rxWait=rxPulseOk=0;
         rxHeld=false; sent=0; mode=20; began=GetTickCount();rxId=began&0x7fffffffu;
         prop("activeTest",20);prop("rxId",rxId);prop("rxPhase",1);
         for(auto s:rxFields) prop(s,0);
@@ -234,12 +234,13 @@ class DisplayTest : public QObject {
         if(ms>=60000) {rxEnd(21);return;}
         if(ms-rxPulse>=500) {
             rxPulse=ms;
-            if(!rxWrite(L"pulse",GetTickCount())) {rxEnd(-2);return;}
+            if(rxWrite(L"pulse",GetTickCount())) rxPulseOk=ms;
+            else if(ms-rxPulseOk>=1500) {rxEnd(-2);return;}
             prop("rxSeconds",60-ms/1000);
         }
         if(rxFrame && ms-rxChanged>2500) prop("rxPicture",0);
         if(requested && (focusStatus()<0 || (!owns && ms-rxWait>3000) || ms-rxSeen>4000)) {
-            rxRelease();rxHeld=true;prop("rxAudio",-2);
+            rxRelease();rxHeld=true;prop("rxAudio",ms-rxSeen>4000?-4:-2);
         }
         wchar_t path[96];wsprintfW(path,L"%s\\status",rxBase);
         unsigned info[14]={};DWORD got=0;

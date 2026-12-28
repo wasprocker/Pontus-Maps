@@ -88,6 +88,7 @@ for i in [1,2,0]:
     begin(362,560,70+i)
     assert asked.pop()==70+i
 p('activeTest',20);p('rxPhase',6);p('rxMain',38);p('rxCluster',10)
+p('rxPhone',1);p('rxAsked',200);p('rxJoined',1);p('rxPaired',1);p('rxVerified',1);p('rxOffer',1)
 p('rxFrames',6);p('rxMaps',2);p('rxPosted',2)
 snapshot('receiver')
 p('changingView',1);p('changingView',0)
