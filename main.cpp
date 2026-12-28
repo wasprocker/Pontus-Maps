@@ -22,7 +22,7 @@ struct PreviewSurface {
 };
 static PreviewSurface secondary __attribute__((aligned(64)));
 static bool surfaceDisabled;
-static int querySecondary(int &w,int &h) {
+static int querySecondary(int &w,int &h,int &displayAPI) {
     if(surfaceDisabled) return -10;
     static HANDLE g=0;
     if(!g) g=LoadLibraryW(L"\\Windows\\GraphicsLib.dll");
@@ -32,6 +32,12 @@ static int querySecondary(int &w,int &h) {
     Acquire acquire=(Acquire)GetProcAddressW(g,L"?Open@NPrimarySurface@@QAAHHH@Z");
     Query width=(Query)GetProcAddressW(g,L"?GetWidth@NSurface@@QAAHXZ");
     Query height=(Query)GetProcAddressW(g,L"?GetHeight@NSurface@@QAAHXZ");
+    // Check whether a future client could both show and withdraw its view.
+    // These functions are never invoked by this build.
+    const wchar_t *names[]={L"?Show@NPrimarySurface@@QAAXH@Z",L"?Hide@NPrimarySurface@@QAAXH@Z",
+        L"?Flip@NPrimarySurface@@QAAXHH@Z",L"?WaitForFlipDone@NPrimarySurface@@QAAXXZ"};
+    displayAPI=0;
+    for(int i=0;i<4;i++) if(GetProcAddressW(g,names[i])) displayAPI|=1<<i;
     if(!construct || !destroy || !acquire || !width || !height) return -7;
     const unsigned edge=0x18750187;
     secondary.fence=edge;
@@ -41,13 +47,16 @@ static int querySecondary(int &w,int &h) {
     if(secondary.fence!=edge) { surfaceDisabled=true; return -10; }
     int ok=acquire(secondary.storage,1,1);
     if(secondary.fence!=edge) { surfaceDisabled=true; return -10; }
+    bool stable=true;
     if(ok==1) {
         w=width(secondary.storage);
         h=height(secondary.storage);
+        stable=w==width(secondary.storage) && h==height(secondary.storage);
     }
     destroy(secondary.storage);
     if(secondary.fence!=edge) { surfaceDisabled=true; return -10; }
     if(ok!=1) return -8;
+    if(!stable || w<=0 || h<=0 || w>8192 || h>8192) { w=h=0; return -12; }
     return w==640 && h==480 ? 2 : -9;
 }
 
@@ -80,7 +89,7 @@ class DisplayTest : public QObject {
     QObject *root;
     void *dim;
     Send send;
-    int timer,mode,last;
+    int timer,mode,last,sent;
     unsigned began;
     bool owns;
     bool requested;
@@ -111,9 +120,19 @@ class DisplayTest : public QObject {
     bool post(int id) {
         bool clear=id<0;
         DimText a=field(clear?"":"Pontus Maps"),b=field(clear?"":"DISPLAY TEST");
-        DimText c=field(clear?"":"Not navigation"),d=field(clear?"":id?"A2 / ORANGE":"A1 / BLUE");
-        DimText path=field(clear?"":files[id]);
+        DimText c=field(clear?"":"Not navigation"),d=field(clear?"":id==2?"A0 / TEXT":id?"A2 / ORANGE":"A1 / BLUE");
+        DimText path=field(clear || id==2?"":files[id]);
         return (send(dim,&a,&b,&c,&d,&path)&0xff)!=0;
+    }
+    void stage(int n) {
+        last=n;
+        prop("stageA",n+1);
+        // Keep the text-only control independent of the two image files.
+        if(n>0 && !files[n-1][0]) return;
+        if(post(n?n-1:2)) {
+            sent|=1<<n;
+            prop("accepted",sent);
+        }
     }
     void finish(int state) {
         int oldTimer=timer;
@@ -121,7 +140,7 @@ class DisplayTest : public QObject {
         if(oldTimer) killTimer(oldTimer);
         if(owns) {
             owns=false;
-            if(focusStatus()==1) prop("cleanup",post(-1)?1:-1);
+            if(sent && focusStatus()==1) prop("cleanup",post(-1)?1:-1);
         }
         if(requested) {
             requested=false;
@@ -136,8 +155,9 @@ protected:
         if(!timer) return;
         unsigned elapsed=GetTickCount()-began;
         if(mode==2) {
-            int w=0,h=0;
-            int state=querySecondary(w,h);
+            int w=0,h=0,api=-1;
+            int state=querySecondary(w,h,api);
+            prop("displayAPI",api);
             if(w>0 && w<=8192 && h>0 && h<=8192) {
                 prop("pixelW",w); prop("pixelH",h);
             }
@@ -146,27 +166,25 @@ protected:
         }
         int owner=focusStatus();
         if(!owns) {
-            if(owner<0 || elapsed>=1500) { finish(owner<0?-5:-6); return; }
+            if(owner<0 || elapsed>=3000) { finish(owner<0?-5:-6); return; }
             if(owner==0) return;
             prop("granted",1);
-            if(!post(0)) { finish(-3); return; }
+            prop("waitMs",(int)elapsed);
             owns=true;
-            prop("accepted",1);
+            stage(0);
             began=GetTickCount();
             return;
         }
         if(owner!=1) { finish(-11); return; }
-        if(elapsed>=8000) { finish(2); return; }
-        if(mode==1 && elapsed>=4000 && last==0) {
-            last=1;
-            if(!post(1)) { finish(-3); return; }
-            prop("accepted",2);
-        }
+        if(elapsed>=9000) { finish(sent==7?2:sent?4:-3); return; }
+        // Never catch up by sending several updates at once after a long stall.
+        int next=elapsed>=6000?2:elapsed>=3000?1:0;
+        if(next>last) stage(next);
         prop("frame",(int)(elapsed/100));
     }
 public:
     const QMetaObject *metaObject() const override { return qobject_meta_import; }
-    DisplayTest(QObject *o,const wchar_t *dir):QObject(0),root(o),dim(0),send(0),timer(0),mode(0),last(0),began(0),owns(false),requested(false),audio(0),request(0),release(0) {
+    DisplayTest(QObject *o,const wchar_t *dir):QObject(0),root(o),dim(0),send(0),timer(0),mode(0),last(0),sent(0),began(0),owns(false),requested(false),audio(0),request(0),release(0) {
         for(int i=0;i<2;i++) {
             files[i][0]=0;
             if(ihu_wcslen(dir)>240) continue;
@@ -182,14 +200,15 @@ public:
     void stop() { if(mode) finish(3); }
     void run(int which) {
         if(mode || (which!=1 && which!=2)) return;
-        mode=which; last=0;
+        mode=which; last=0; sent=0;
         prop("frame",0); prop("activeTest",mode);
         prop(mode==1?"resultA":"resultB",1);
         if(mode==1) {
             prop("accepted",0); prop("cleanup",0); prop("returned",0); prop("granted",0);
-            if(!files[0][0] || !files[1][0]) { finish(-4); return; }
+            prop("stageA",0); prop("waitMs",0);
+            prop("fileBits",(files[0][0]?1:0)|(files[1][0]?2:0));
             if(!openMedia()) { finish(-2); return; }
-        } else { prop("pixelW",0); prop("pixelH",0); }
+        } else { prop("displayAPI",-1); prop("pixelW",0); prop("pixelH",0); }
         began=GetTickCount();
         timer=startTimer(100,Qt::CoarseTimer);
         if(!timer) { finish(-1); return; }

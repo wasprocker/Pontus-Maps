@@ -28,7 +28,7 @@ EXE='PontusMaps.exe'
 DIM='?GetInstance@QVICIFBuiltInDIM@@SAPAV1@XZ'
 INIT='?Initialize@QVICIFBuiltInDIM@@QAAXXZ'
 SET='?RequestSetNowPlayingInfo@QVICIFBuiltInDIM@@QBA_NUQVICIF_Common_String@@0000@Z'
-def test(tmp,exe):
+def test(tmp,exe,missing_blue=False):
     unit=arm.Unit('3.0',tmp,quiet=True)
     shift=0
     calls=[]
@@ -42,6 +42,8 @@ def test(tmp,exe):
     ctor,dtor,opening,width,height,_,_,_,resource,register,ask,release=["??0NPrimarySurface@@QAA@XZ","??1NPrimarySurface@@UAA@XZ","?Open@NPrimarySurface@@QAAHHH@Z","?GetWidth@NSurface@@QAAHXZ","?GetHeight@NSurface@@QAAHXZ","?GetInstance@QVICIFBuiltInDIM@@SAPAV1@XZ","?Initialize@QVICIFBuiltInDIM@@QAAXXZ","?RequestSetNowPlayingInfo@QVICIFBuiltInDIM@@QBA_NUQVICIF_Common_String@@0000@Z","?GetInstance@QVICIFResourceStat@@SAPAV1@XZ","?SetOnEventCallback@QVICIFResourceStat@@QAA_NPAVAbstractQVICIFResourceStatCallBack@@@Z","?RequestAudioOutputEntertainment@QVICIFResourceStat@@QBA_NXZ","?ReportStoppedOutEntertainment@QVICIFResourceStat@@QBA_NXZ"]
     events=[]
     listener=0
+    graphics=('?Show@NPrimarySurface@@QAAXH@Z','?Hide@NPrimarySurface@@QAAXH@Z',
+              '?Flip@NPrimarySurface@@QAAXHH@Z','?WaitForFlipDone@NPrimarySurface@@QAAXXZ')
     def resolve(p,t):
         name=p.wstr(p.arg(1))
         if p.arg(0)==101:
@@ -49,6 +51,9 @@ def test(tmp,exe):
             if mode=='no_audio' and name==release: return 0
             return 0 if mode=='missing' else p.stub(name)
         if p.arg(0)==102:
+            if name in graphics:
+                if mode=='no_hide' and name==graphics[1]: return 0
+                return p.stub('never_call_graphics')
             assert name in (ctor,dtor,opening,width,height),name
             if mode=='partial' and name==dtor: return 0
             return p.stub(name)
@@ -67,7 +72,7 @@ def test(tmp,exe):
         return fn
     arm.CALLS.update({ctor:record('make',0), dtor:record('end',0),
         opening:record('open',lambda:int(mode!='denied')),
-        width:record('width',lambda:800 if mode=='other' else 640),height:record('height',480),
+        width:record('width',lambda:800 if mode=='other' or (mode=='unstable' and events.count('width')==2) else 0 if mode=='invalid' else 640),height:record('height',480),
         resource:lambda p,t:0x70221000,register:listen,
         ask:record('request',lambda:int(mode!='ask_fails')),
         release:record('release',lambda:int(mode!='release_fails'))})
@@ -81,14 +86,16 @@ def test(tmp,exe):
             fields.append(val)
         if any(fields):
             assert fields[:3]==['Pontus Maps','DISPLAY TEST','Not navigation']
-            assert fields[3:] in (['A1 / BLUE',APP+'blue.png'],['A2 / ORANGE',APP+'orange.png'])
-        calls.append(fields[-1])
-        return int(mode!='refused' and not (mode=='reject_second' and fields[3]=='A2 / ORANGE') and not (mode=='clear_error' and not any(fields)))
+            assert fields[3:] in (['A0 / TEXT',''],['A1 / BLUE',APP+'blue.png'],['A2 / ORANGE',APP+'orange.png'])
+        calls.append(fields[3])
+        return int(mode!='refused' and not (mode=='reject_text' and fields[3]=='A0 / TEXT') and not (mode=='reject_second' and fields[3]=='A2 / ORANGE') and not (mode=='clear_error' and not any(fields)))
     def attributes(p,t):
+        if mode=='no_blue' and p.wstr(p.arg(0))==APP+'blue.png': return arm.INVALID
         return 0x80 if p.wstr(p.arg(0)) in (APP+'qml\\main.qml',APP+'blue.png',APP+'orange.png') else arm.INVALID
     arm.CALLS.update(LoadLibraryW=load,GetProcAddressW=resolve,GetFileAttributesW=attributes,
                      GetTickCount=lambda p,t: (unit.ticks()+shift)&0xffffffff)
     arm.CALLS.update({DIM:lambda p,t:0x70220000,INIT:lambda p,t:0,SET:submit})
+    mode='no_blue' if missing_blue else 'normal'
     proc=unit.start(APP+EXE,str(exe),'0x000000B8 0x00000004 "" ""')
     thread=proc.threads[0]
     unit.run(10,until=lambda:thread.inside=='exec')
@@ -127,7 +134,7 @@ def test(tmp,exe):
         addr=proc.u32(proc.u32(listener)+4*slot)
         unit.call(proc,thread,addr,listener,yes)
         unit.run(2,until=lambda:thread.inside=='exec')
-    for mode,expected in [('missing',-7),('partial',-7),('denied',-8),('other',-9),('normal',2),('stop',3),('hide',3)]:
+    for mode,expected in [] if missing_blue else [('missing',-7),('partial',-7),('denied',-8),('other',-9),('unstable',-12),('invalid',-12),('no_hide',2),('normal',2),('stop',3),('hide',3)]:
         events.clear()
         start(2)
         if mode=='stop': emit('cancelAsked')
@@ -137,14 +144,16 @@ def test(tmp,exe):
         dims=[val('pixelW'),val('pixelH')]
         assert val('resultB')==expected,(mode,val('resultB'),events)
         assert dims==([640,480] if expected==2 else [800,480] if expected==-9 else [0,0]),dims
-        assert events==(['make','open','width','height','end'] if expected in (2,-9) else
+        assert events==(['make','open','width','height','width','height','end'] if expected in (2,-9,-12) else
                         ['make','open','end'] if expected==-8 else []),events
-        results['B_'+mode]=[expected,*dims]
+        api=val('displayAPI')
+        assert api==(-1 if mode in ('missing','stop','hide') else 13 if mode=='no_hide' else 15), (mode,api)
+        results['B_'+mode]=[expected,*dims,api]
         if mode=='hide': layout(4)
         proc.check_all()
-    for mode,expected in [('missing',-2),('no_audio',-2),('no_listener',-2),('ask_fails',-5),
+    for mode,expected in [('no_blue',4)] if missing_blue else [('missing',-2),('no_audio',-2),('no_listener',-2),('ask_fails',-5),
                           ('timeout',-6),('denied',-5),('early_stop',3),('refused',-3),
-                          ('normal',2),('reject_second',-3),('clear_error',2),('stop',3),
+                          ('normal',2),('slow',2),('reject_second',4),('reject_text',4),('clear_error',2),('stop',3),
                           ('hide',3),('lost',-11),('release_fails',2)]:
         events.clear()
         calls.clear()
@@ -154,27 +163,38 @@ def test(tmp,exe):
             assert events==['request']
             start(2)
             assert val('activeTest')==1 and not calls
-            if mode=='timeout': advance(1800)
+            if mode=='timeout': advance(3200)
             elif mode=='early_stop': emit('cancelAsked')
             elif mode=='denied':
                 audio(4,0)
                 advance(250)
             else:
+                if mode=='slow': advance(1600)
                 audio(4,1)
                 advance(200)
-                assert val('granted')==1 and calls==[APP+'blue.png'],(mode,prop,calls)
+                assert val('granted')==1 and calls==['A0 / TEXT'],(mode,prop,calls)
+                if mode=='slow': assert val('waitMs')>1500
                 if mode=='stop': emit('cancelAsked')
                 elif mode=='hide': layout(2)
                 elif mode=='lost':
                     audio(6,0)
                     advance(500)
-                elif mode!='refused':
-                    advance(4100)
-                    advance(4100)
+                else:
+                    advance(3000)
+                    assert val('stageA')==2
+                    advance(3000)
+                    assert val('stageA')==3
+                    advance(3000)
+                mask={'reject_second':3,'reject_text':6,'refused':0,'stop':1,'hide':1,'lost':1,'no_blue':5}.get(mode,7)
+                assert val('accepted')==mask,(mode,prop,calls)
+                want=['A0 / TEXT']
+                if mode not in ('stop','hide','lost'):
+                    if mode!='no_blue': want.append('A1 / BLUE')
+                    want.append('A2 / ORANGE')
                 if mode not in ('refused','lost'):
-                    assert calls==[APP+'blue.png']+([] if mode in ('stop','hide') else [APP+'orange.png'])+[''],calls
+                    want.append('')
                     assert val('cleanup')==(-1 if mode=='clear_error' else 1)
-                else: assert len(calls)==1
+                assert calls==want,(mode,calls,want)
                 if mode=='hide': layout(4)
         if expected in (-2,-5,-6) or mode=='early_stop': assert not calls
         assert events==([] if expected==-2 else ['request','release']),events
@@ -194,11 +214,14 @@ if __name__=='__main__':
     assert hashlib.sha256(archive.read_bytes()).hexdigest()==app['sha256']
     with tempfile.TemporaryDirectory() as tmp, ZipFile(archive) as z:
         assert z.testzip() is None
-        for f in (EXE,'blue.png','orange.png','map.png','qml/main.qml','ManifestFile.ini'):
+        for f in (EXE,'blue.png','orange.png','map.png','qml/main.qml','qml/Viewport.js','ManifestFile.ini'):
             assert z.read(f)==(BUILD/'pkg'/f).read_bytes()
         exe=Path(tmp)/EXE
         exe.write_bytes(z.read(EXE))
+        saved=arm.CALLS.copy()
         results=test(tmp,exe)
+        arm.CALLS.update(saved)
+        results.update(test(tmp,exe,True))
     data={'scope':'Packaged ARM binary on simulated IHU 3.0. Simulated Qt, clock and display interfaces. No vehicle.',
           'version':app['version'],'package_sha256':app['sha256'],'cases':results}
     (BUILD/'simulation.json').write_text(json.dumps(data,indent=2)+'\n')

@@ -50,14 +50,14 @@ def adapt():
 
 def assets():
     manifest.write_manifest(cfg,str(pkg/'ManifestFile.ini'))
-    for f in ['main.qml']:
+    for f in ['main.qml','Viewport.js']:
         shutil.copyfile(root/f,pkg/'qml'/f)
     shutil.copyfile(vendor/'LICENSE.md',pkg/'LICENSE.md')
     shutil.copyfile(ihu/'openihu'/'LICENSE',pkg/'OpenIHU.txt')
     from artwork import render
     render(pkg)
     meta=dict(version=cfg['VersionName'],ihu=['3.0'],author='wasprocker',
-              summary='Parked display test. Secondary surface size and audio focus.')
+              summary='Parked display test. Display, media and fullscreen touch tests.')
     (pkg/'store.json').write_text(json.dumps(meta),encoding='utf-8')
 
 def compile_tile():
@@ -91,10 +91,11 @@ def publish_folder():
     repo.mkdir(exist_ok=True)
     index=repo/'spappstore.json'
     index.write_text(json.dumps(dict(format=1,name="Pontus Maps",discoverable=False,apps=[])),encoding='utf-8')
-    tool('add',repo,pkg,'--summary','IHU 3.0 parked test. Measures the second display surface and requests media focus for artwork. No live navigation.')
-    old=root/'packages'/'0x000000B8-0.1.0.zip'
-    if old.exists():
-        tool('add',repo,old,'--older','--version','0.1.0','--ihu','3.0')
+    tool('add',repo,pkg,'--summary','IHU 3.0 parked test. Combined display, audio and touch checks for fullscreen CarPlay development. No live CarPlay or navigation.')
+    for version in ('0.1.1','0.1.0'):
+        old=root/'packages'/('0x000000B8-'+version+'.zip')
+        if old.exists():
+            tool('add',repo,old,'--older','--version',version,'--ihu','3.0')
     tool('check',repo,'--offline')
     data=json.loads(index.read_text(encoding='utf-8'))
     assert data['discoverable'] is False and data['apps'][0]['ihu']==['3.0']

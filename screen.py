@@ -51,80 +51,112 @@ def snapshot(name):
     assert image.pixelColor(10,189 if name=="compact" else 10).alpha() == 255
 
     assert image.save('build/'+name+'.png')
-click(645,40)
-assert not root.property('confirm') and not asked
-layout(4)
-assert root.property('choice')==2
-snapshot('start')
-click(160,111)
-click(645,40)
-assert root.property('confirm') and not asked
-snapshot('confirm')
-click(190,505)
-assert not root.property('confirm') and not asked
-click(645,40)
-click(540,505)
-assert asked==[1] and not root.property('confirm')
-p('activeTest',1)
-p('resultA',1)
-assert 'Inväntar' in root.property('reportA')
-p('granted',1)
-p('accepted',1)
-p('frame',20)
-click(530,111)
-assert root.property('choice')==1
-snapshot('artwork')
-p('accepted',2)
-p('frame',46)
-click(645,40)
-assert asked==[1,'stop']
-p('cleanup',1)
-p('resultA',3)
-p('activeTest',0)
-click(640,633)
-assert root.property('seen')==4
-click(645,40)
-click(540,505)
-assert root.property('seen')==0 and asked[-1]==1
-p('resultA',2)
-click(640,633)
-click(530,111)
-assert root.property('choice')==2
-click(645,40)
-click(530,505)
-assert asked==[1,'stop',1,2]
-p('activeTest',2)
-p('pixelW',0)
-p('frame',45)
-p('resultB',1)
-QTest.qWait(120)
-snapshot('measuring')
-layout(2)
-assert asked[-1]=='stop'
-p('activeTest',0)
-p('resultB',3)
-layout(4)
-assert root.property('seen')==4 and '2/2' in root.property('reportA')
-p('pixelW',640)
-p('pixelH',480)
-p('resultB',2)
-assert '640 × 480' in root.property('reportB')
-QTest.qWait(100)
-snapshot('results')
-p('resultB',-8)
-p('pixelW',0)
-p('pixelH',0)
-assert '640' not in root.property('reportB')
-p('resultA',-3)
-p('cleanup',-1)
-p('accepted',1)
+def get(k):
+    return root.property(k)
+def begin(x,y,mode):
+    click(x,y)
+    assert get('confirm')==mode,(get('confirm'),mode)
+    click(516,540)
+    assert not get('confirm')
+def finish(mode,state):
+    p('activeTest',mode)
+    p('resultA' if mode==1 else 'resultB',state)
+    p('activeTest',0)
+    QTest.qWait(430)
+def points(h):
+    for x,y in [(54,54),(694,54),(694,h-54),(54,h-54),(374,h//2)]:
+        click(x,y+(856-h)//2)
+click(630,40)
+assert not get('confirm') and not asked
 layout(3)
+click(630,219)
+assert asked==['full']
 snapshot('compact')
-click(460,219)
-assert asked[-1]=='full'
-click(645,219)
-assert root.property('confirm')
 layout(4)
-assert not root.property('confirm')
+snapshot('start')
+click(630,40)
+assert get('confirm')==4
+snapshot('confirm')
+click(202,540)
+assert not get('confirm') and asked==['full']
+begin(630,40,4)
+assert asked[-1]==2 and get('batch')==2
+p('pixelW',640); p('pixelH',480); p('displayAPI',15)
+finish(2,2)
+assert asked==['full',2,1],asked
+p('activeTest',1); p('resultA',1); p('granted',1)
+p('frame',40); p('fileBits',3); p('stageA',2); p('accepted',3); p('waitMs',112)
+click(630,122)
+assert not get('confirm')
+snapshot('artwork')
+p('accepted',7); p('returned',1); p('cleanup',1)
+finish(1,2)
+assert get('profile')==0 and get('ready')
+snapshot('touch')
+click(600,280)
+assert get('misses')==1 and get('hits')==0
+points(856)
+assert get('profile')==1
+click(55,4)
+assert get('hits')==0
+snapshot('portrait')
+points(840)
+assert get('profile')==2
+snapshot('landscape')
+points(480)
+assert not get('busy') and all('5/5' in get(k) for k in ['r0','r1','r2'])
+click(279,363)
+assert get('seen')==2
+layout(3); layout(4)
+assert get('returns')==1 and get('seen')==2
+snapshot('results')
+begin(630,121,2)
+assert asked[-1]==2 and get('batch')==0
+p('pixelW',0); p('pixelH',0); p('displayAPI',13)
+finish(2,-8)
+assert '640' not in get('reportB') and get('seen')==2
+begin(630,257,1)
+assert asked[-1]==1 and get('seen')==0
+p('granted',0); p('accepted',0)
+finish(1,-6)
+snapshot('denied')
+begin(630,449,3)
+click(374,805)
+assert not get('busy') and '0/5' in get('r0')
+begin(630,449,3)
+p('safeHeight',840)
+assert not get('busy')
+layout(4)
+begin(630,40,4)
+finish(2,-8)
+assert asked[-1]==1
+finish(1,-5)
+assert get('profile')==0
+layout(2)
+assert not get('busy')
+layout(4)
+begin(630,40,4)
+p('activeTest',2)
+layout(3)
+assert asked[-1]=='stop' and not get('batch')
+p('activeTest',0)
+layout(4)
+QTest.qWait(420)
+assert asked[-1]=='stop'
+begin(630,40,4)
+finish(2,-10)
+assert not get('busy') and asked[-1]==2
+begin(630,40,4)
+click(630,40)
+QTest.qWait(410)
+assert not get('busy') and asked[-1]==2
+begin(630,40,4)
+finish(2,2)
+p('returned',-1)
+finish(1,2)
+assert not get('busy')
+click(630,40)
+layout(2)
+assert not get('confirm')
 assert not warnings,warnings
 print('Qt Quick tests OK',asked)
