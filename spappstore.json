@@ -6,17 +6,27 @@
     {
       "id": "0x000000B8",
       "name": "Pontus Maps",
-      "version": "0.10.1",
-      "versionCode": 1001,
+      "version": "0.11.0",
+      "versionCode": 1100,
       "summary": "IHU 3.0. Independent wired CarPlay receiver test with cluster map via artwork. Experimental, parked only. No sound. Temporary screen images.",
       "author": "wasprocker",
-      "url": "packages/0x000000B8-0.10.1.zip",
-      "size": 1393453,
-      "sha256": "7833113920b109c84236d56a1e29f1c0d8bc0ae636f36cc02f3f1653acbf39ea",
+      "url": "packages/0x000000B8-0.11.0.zip",
+      "size": 1396367,
+      "sha256": "e7e353a7b746c35d860b7743e16555eebd88701f6fc0f4582abe66556cef7b95",
       "ihu": [
         "3.0"
       ],
       "versions": [
+        {
+          "version": "0.10.1",
+          "versionCode": 1001,
+          "url": "packages/0x000000B8-0.10.1.zip",
+          "size": 1393453,
+          "sha256": "7833113920b109c84236d56a1e29f1c0d8bc0ae636f36cc02f3f1653acbf39ea",
+          "ihu": [
+            "3.0"
+          ]
+        },
         {
           "version": "0.10.0",
           "versionCode": 1000,
@@ -123,16 +133,6 @@
           "url": "packages/0x000000B8-0.2.0.zip",
           "size": 147156,
           "sha256": "aa2f9b8ca4ca8a5b7fb874ce417f6ae58bcff0d39fcb03bbb4ea8bd81f4274fe",
-          "ihu": [
-            "3.0"
-          ]
-        },
-        {
-          "version": "0.1.1",
-          "versionCode": 101,
-          "url": "packages/0x000000B8-0.1.1.zip",
-          "size": 144340,
-          "sha256": "021f2deaf23948aaf30b1761fefbf96136a8075366355960da04d19082002679",
           "ihu": [
             "3.0"
           ]

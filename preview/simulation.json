@@ -1,13 +1,14 @@
 {
   "video": {
-    "centre": 12,
+    "centre": 24,
     "cluster": 12,
-    "matched_bytes": 17054784,
+    "wide": 12,
+    "matched_bytes": 33003648,
     "backend": "host C"
   },
   "scope": "Packaged ARM binary on simulated IHU 3.0. Simulated Qt, clock and display interfaces. No vehicle.",
-  "version": "0.10.1",
-  "package_sha256": "7833113920b109c84236d56a1e29f1c0d8bc0ae636f36cc02f3f1653acbf39ea",
+  "version": "0.11.0",
+  "package_sha256": "e7e353a7b746c35d860b7743e16555eebd88701f6fc0f4582abe66556cef7b95",
   "cases": {
     "B_missing": [
       -7,
@@ -677,6 +678,50 @@
     "rx_invalid": [
       -5,
       0
+    ],
+    "wide_74_one_screen": [
+      -2,
+      21
+    ],
+    "wide_74_other": [
+      -6,
+      21
+    ],
+    "wide_74_wrong_size": [
+      -3,
+      21
+    ],
+    "wide_74_wrong_route": [
+      -5,
+      21
+    ],
+    "wide_74_reverse": [
+      1,
+      21
+    ],
+    "wide_74_normal": [
+      1,
+      22
+    ],
+    "wide_73_normal": [
+      1,
+      22
+    ],
+    "wide_73_lost": [
+      1,
+      23
+    ],
+    "wide_73_stale": [
+      1,
+      24
+    ],
+    "wide_73_unverified": [
+      0,
+      22
+    ],
+    "wide_73_one_screen": [
+      -2,
+      22
     ],
     "A_no_blue": [
       4,
