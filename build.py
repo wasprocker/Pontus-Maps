@@ -67,7 +67,7 @@ def assets():
     from artwork import render
     render(pkg)
     meta=dict(version=cfg['VersionName'],ihu=['3.0'],author='wasprocker',
-              summary='Parked checks of displays, maps, sound and video.')
+              summary='GPX turn cues in the media display. Parked prototype.')
     (pkg/'store.json').write_text(json.dumps(meta),encoding='utf-8')
 
 def compile_tile():
@@ -101,8 +101,8 @@ def publish_folder():
     repo.mkdir(exist_ok=True)
     index=repo/'spappstore.json'
     index.write_text(json.dumps(dict(format=1,name="Pontus Maps",discoverable=False,apps=[])),encoding='utf-8')
-    tool('add',repo,pkg,'--summary','IHU 3.0 parked test. Optional read-only DIM settings, short PCM buffers and local playback diagnostics. No live CarPlay or navigation.')
-    for version in ('0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
+    tool('add',repo,pkg,'--summary','IHU 3.0 parked prototype. Turn arrows in Now Playing, GPX replay and experimental vehicle GPS. No CarPlay route import.')
+    for version in ('0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
         old=root/'packages'/('0x000000B8-'+version+'.zip')
         if old.exists():
             tool('add',repo,old,'--older','--version',version,'--ihu','3.0')
@@ -117,6 +117,8 @@ if __name__=='__main__':
     adapt()
     assets()
     if '--assets' not in sys.argv:
+        subprocess.check_call(['g++','-std=c++17','-Wall','-O2','course_check.cpp','-o',str(work/'course_check')])
+        subprocess.check_call([str(work/'course_check')])
         from video_test import make_clip
         make_clip(pkg,work)
         compile_tile()

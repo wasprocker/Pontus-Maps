@@ -81,3 +81,25 @@ def render(pkg):
         for bit,(l,t,r,b) in zip(digits[i+1],bars):
             if bit=='1': p.rectangle((ox+l*scale,oy+t*scale,ox+r*scale,oy+b*scale),fill=colour)
         tile.quantize(48).save(pkg/('area%d.png'%(i+1)))
+
+    # Bold, high-contrast shapes survive the small Now Playing thumbnail.
+    for i in range(5):
+        canvas=Image.new("RGB",(400,400),"#0d2b40")
+        pen=ImageDraw.Draw(canvas)
+        line="#65f0cd"
+        if i==0:
+            pen.polygon([(200,28),(350,186),(268,186),(236,150),(236,360),(164,360),(164,150),(132,186),(50,186)],line)
+        elif i in (1,2):
+            pen.line([(293,355),(293,155),(112,155)],line,68)
+            pen.polygon([(27,155),(174,32),(174,278)],line)
+            if i==2: canvas=canvas.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        elif i==3:
+            pen.ellipse((70,25,330,285),line)
+            pen.polygon([(87,218),(313,218),(200,385)],line)
+            pen.ellipse((142,97,258,213),"#0d2b40")
+        else:
+            pen.arc((78,55,352,321),180,360,line,62)
+            pen.line([(321,180),(321,360)],line,62)
+            pen.line([(109,180),(109,270)],line,62)
+            pen.polygon([(109,335),(11,213),(207,213)],line)
+        canvas.resize((200,200),Image.Resampling.LANCZOS).save(pkg/('nav%d.png'%i))

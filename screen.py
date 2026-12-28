@@ -79,6 +79,22 @@ assert asked==['full']
 snapshot('compact')
 layout(4)
 snapshot('start')
+assert get('navPage')
+for y,action in [(360,12),(440,15),(520,13),(600,14)]:
+    begin(620,y,action)
+    assert asked.pop()==action
+    p('activeTest',action); p('navMode',action)
+    if action==12:
+        p('navIcon',2); p('navDistance',120); p('navLeft',500); p('navPercent',8)
+        QTest.qWait(120); snapshot('nav')
+    click(630,40)
+    assert asked.pop()=='stop'
+    p('activeTest',0); p('navIcon',-1)
+click(630,40)
+assert not get('navPage')
+click(160,34)
+assert get('navPage')
+click(630,40)
 click(630,40)
 assert get('confirm')==4
 snapshot('confirm')

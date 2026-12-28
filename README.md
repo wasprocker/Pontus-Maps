@@ -1,6 +1,6 @@
 # Pontus Maps
 
-Experiment för Sensus IHU 3.0. Testa två sätt att visa en karta med samma app. Testbilderna är fiktiva. Appen läser ingen position, tar inte emot CarPlay-video och ger ingen vägledning.
+Parkerad prototyp för Sensus IHU 3.0. Appen visar svängpilar, meter till nästa riktningsändring och återstående sträcka i förardisplayens mediaruta. Den använder egna spår. Den tar inte emot en rutt från Apple Kartor eller en CarPlay-session.
 
 ## Installera
 
@@ -10,7 +10,20 @@ Lägg till `wasprocker/Pontus-Maps` manuellt i Homebrew under Repositories. Väl
 
 Det finns ingen automatisk kontroll av hastighet eller växelläge. Avsluta före körning. Avbryt direkt om instrumenten beter sig oväntat.
 
-### Version 0.3.2
+### Version 0.4.0
+
+Välj **Visa nuvarande media** i förardisplayen. Stäng andra projektionsappar. Ljudet kan pausas. Välj din vanliga ljudkälla igen vid behov.
+
+1. **Visa demo** kör en fiktiv sträcka på 540 meter i 30 sekunder. Leta efter högerpil, vänsterpil och mål mellan mätarna. Siffran för skickade bilder visar bara att Sensus godkänt begäran.
+2. **Läs GPS** räknar svar och koordinatpar som inte är helt noll i 15 sekunder. Det visar att data finns, inte att bilen har en giltig position. Ingen mediaruta begärs.
+3. **Spela upp** läser `Pontus.gpx` i roten på ett USB-minne och spelar upp rutten på en minut utan GPS. Appen söker i UH0–UH9, USB0–USB9 och sedan i sin egen data-mapp. Sökvägar och GPS-gränssnitt återstår att bekräfta i bilen.
+4. **Matcha** läser samma fil och begär bilens GPS i högst två minuter. Prova parkerad nära en enkel del av spåret. Två mätningar nära spåret krävs före visning. Appen avslutar vid förlorad matchning, uteblivna uppdateringar eller byte av vy. Den sparar inga rutter eller koordinater på disk och använder inget nätverk.
+
+Använd ett enkelt GPX-spår med en enda trkseg eller en rte, UTF-8, vanliga lat/lon i decimalgrader, högst 512 KiB, 3 000 punkter, 20 m–100 km totalt, högst 2 km mellan punkterna. XML-kommentarer, DTD, CDATA och prefix på GPX-taggar stöds inte. Punkter närmare än en meter filtreras bort. Avstånd och pilar bygger på spårets geometri. Kurvor kan ge falska svängar och vägskäl kan missas. Ingen vägdatabas eller omräkning. GPS-formatet är experimentellt. En unik tolkning inom 30 m från spåret krävs. En gammal position som upprepas kan inte skiljas från en parkerad bil. Använd aldrig för körning.
+
+[Lysview för 3.0](https://github.com/Zephyre195/lysviewv2.0/tree/main/ihu30) och [Mjolnir samt Stormbreaker](https://github.com/mazzarin/sensus-apps) skiljer på mittskärmens bild och instrumentens kartvy. Här används en separat, långsam visningsloop med högst en begäran per sekund i mediarutan och stopp vid förlorat fokus. GPS-gränssnittets namn och anropsform bygger på [Lysviews positionskod](https://github.com/Zephyre195/lysviewv2.0/blob/main/view/online.c). Inget byte av instrumentläge eller modifiering av CarPlay görs.
+
+### Tidigare tester under Tester
 
 Kör utan CarPlay till att börja med. Filmerna är avsiktligt ljudlösa. Bara knappen **Testton** spelar ljud.
 

@@ -93,9 +93,32 @@ def test(tmp,exe,missing_blue=False):
     def make_setting(p,t):
         events.append('make_setting')
         return p.arg(0)
+    gps=['?GetInstance@QVICIFLocation@@SAPAV1@XZ','?Initialize@QVICIFLocation@@QAAXXZ',
+         '?SetOnEventCallback@QVICIFLocation@@QAA_NPAVAbstractQVICIFLocationCallback@@@Z',
+         '?RequestGNSSData@QVICIFLocation@@QBA_N_N@Z']
+    client=0
+    def subscribe(p,t):
+        nonlocal client
+        client=p.arg(1)
+        return 1
+    def toggle(p,t):
+        events.append('gps_on' if p.arg(1) else 'gps_off')
+        return 1
+    arm.CALLS.update({gps[0]:lambda p,t:0x70223000,gps[1]:lambda p,t:0,gps[2]:subscribe,gps[3]:toggle})
+    usb=r'\UH0\Pontus.gpx'
+    trail=b'<gpx><rte><rtept lat="60" lon="15"/><rtept lat="60.001" lon="15"/><rtept lat="60.001" lon="15.002"/></rte></gpx>'
+    def read_gpx(p,t):
+        assert p.arg(2)==len(trail)
+        p.uc.mem_write(p.arg(1),trail)
+        p.w32(p.arg(3),len(trail))
+        return 1
+    def open_gpx(p,t):
+        assert p.wstr(p.arg(0))==usb and p.arg(1)==0x80000000 and p.arg(4)==3
+        return 81
     def resolve(p,t):
         name=p.wstr(p.arg(1))
         if p.arg(0)==101:
+            if name in gps: return 0 if mode=="missing_gps" else p.stub(name)
             assert name in (DIM,INIT,SET,resource,register,ask,release,stopped,media,waveid)
             if mode=='no_audio' and name==release: return 0
             return 0 if mode=='missing' else p.stub(name)
@@ -146,6 +169,11 @@ def test(tmp,exe,missing_blue=False):
             val=p.cstr(p.u32(ptr))
             assert p.u32(ptr+4)==(len(val)+1 if val else 0)
             fields.append(val)
+        if fields[1] in ('DEMO','GPX / REPLAY','GPS / TEST'):
+            assert fields[0]=='Pontus Maps' and fields[2].startswith('Kvar ')
+            assert fields[4].startswith(APP+'nav') and fields[4].endswith('.png')
+            calls.append(int(fields[4][-5]))
+            return int(mode!='reject_nav')
         if 'area' in fields[4]:
             n=int(fields[4][-5])
             assert fields[4]==APP+'area%d.png'%n
@@ -164,6 +192,8 @@ def test(tmp,exe,missing_blue=False):
         calls.append(fields[3])
         return int(mode!='refused' and not (mode=='reject_text' and fields[3]=='A0 / TEXT') and not (mode=='reject_second' and fields[3]=='A2 / ORANGE') and not (mode=='clear_error' and not any(fields)))
     def attributes(p,t):
+        if p.wstr(p.arg(0)).startswith(APP+'nav'): return 0x80
+        if p.wstr(p.arg(0))==usb and mode in ('replay','live'): return 0x80
         if p.wstr(p.arg(0)) in (APP+'screen.mp4',APP+'small.mp4',APP+'wide.mp4',APP+'frames.png'):
             return arm.INVALID if missing_blue and p.wstr(p.arg(0))==APP+'wide.mp4' else 0x80
         if p.wstr(p.arg(0))==APP+'qml\\Second.qml': return 0x80
@@ -406,6 +436,42 @@ def test(tmp,exe,missing_blue=False):
             assert 'waveOutWrite' not in events
         results['audio_'+mode]=[val('toneState'),val('toneRate'),val('toneReturn')]
         proc.check_all()
+    if not missing_blue:
+        arm.CALLS.update(CreateFileW=open_gpx,GetFileSize=lambda p,t:len(trail),ReadFile=read_gpx,CloseHandle=lambda p,t:1)
+        def fix():
+            unit.call(proc,thread,proc.u32(proc.u32(client)+4),client,600000000,150000000,0)
+            unit.run(2,until=lambda:thread.inside=='exec')
+        for mode,action,want in [('missing_gps',15,-33),('no_file',14,-30),('gps',15,2),('silent',15,-35),
+                                 ('demo',12,2),('reject_nav',12,-3),('replay',13,3),('live',14,-35),('lost_nav',12,-11)]:
+            calls.clear(); events.clear()
+            start(action)
+            advance(180)
+            if mode in ('gps','silent'):
+                if mode=='gps': fix(); advance(350)
+                advance(16000)
+                assert events==['gps_on','gps_off'] and not calls
+            if mode=='live':
+                fix(); advance(500)
+                assert events==['gps_on'] and not calls
+                fix(); advance(500)
+            if mode in ('demo','reject_nav','replay','live','lost_nav'):
+                assert events[-1]=='request' and not calls,(mode,events,prop)
+                audio(4,1); advance(250)
+                assert calls==[2],(mode,calls,prop)
+                if mode=='demo':
+                    advance(9200); advance(8000); advance(15000)
+                    assert calls==[2,1,3,''],calls
+                if mode=='replay': emit('cancelAsked')
+                if mode=='live':
+                    advance(4000)
+                    assert 'gps_off' in events and calls[-1]==''
+                if mode=='lost_nav':
+                    audio(6,0); advance(200)
+                    assert calls==[2] and events[-1]=='stopped'
+                else: assert events[-1]=='release'
+            assert val('navState')==want and val('navIcon')==-1 and not val('activeTest'),(mode,events,prop)
+            results['nav_'+mode]=[want,val('navSent')]
+            proc.check_all()
     return results
 
 if __name__=='__main__':
@@ -418,6 +484,7 @@ if __name__=='__main__':
     assert hashlib.sha256(archive.read_bytes()).hexdigest()==app['sha256']
     with tempfile.TemporaryDirectory() as tmp, ZipFile(archive) as z:
         assert z.testzip() is None
+        for i in range(5): assert z.read('nav%d.png'%i)==(BUILD/'pkg'/('nav%d.png'%i)).read_bytes()
         for f in (EXE,'blue.png','orange.png','map.png','qml/main.qml','qml/Viewport.js','ManifestFile.ini'):
             assert z.read(f)==(BUILD/'pkg'/f).read_bytes()
         for f in ['qml/Second.qml','qml/Clip.qml','screen.mp4','small.mp4','wide.mp4','frames.png','area1.png','area2.png','area3.png']+['step%d.png'%i for i in range(1,9)]:
