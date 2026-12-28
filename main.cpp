@@ -175,7 +175,10 @@ class DisplayTest : public QObject {
     wchar_t rxBase[64];
     HANDLE rxChild=0;
     unsigned rxId,rxType,rxFrame,rxMap,rxSeen,rxPulse,rxChanged,rxWait,rxPulseOk;
-    bool rxHeld;
+    bool rxHeld,rxStarted,rxEnabled,rxPaused;
+    unsigned rxGood;
+    bool live() const { return rxType==5; }
+    unsigned slot(unsigned n) const {return live()?1+(n-1)%8:n;}
     int wideRoute;
     void wideState(int code) {
         wideRoute=code; prop("wideRoute",code);
@@ -208,14 +211,14 @@ class DisplayTest : public QObject {
         owns=requested=false;
     }
     void rxClose() {
-        if(rxType>=3) {preview.hide();prop("wideFrame",0);}
+        if(rxType>=3 && !live()) {preview.hide();prop("wideFrame",0);}
         prop("rxPicture",0);
         rxRelease();
         if(rxBase[0]) {
             wchar_t path[96];
             for(auto s : rxFiles) { wsprintfW(path,L"%s\\%s",rxBase,s); DeleteFileW(path); }
             if(rxChild) { WaitForSingleObject(rxChild,150); CloseHandle(rxChild); rxChild=0; }
-            for(unsigned i=1;i<=245;i++) {
+            for(unsigned i=1;i<=(live()?8u:245u);i++) {
                 wsprintfW(path,L"%s\\screen%u.bmp",rxBase,i);
                 if(ihu_file_exists(path)) DeleteFileW(path);
                 if(i<=64) {
@@ -230,13 +233,15 @@ class DisplayTest : public QObject {
     void rxEnd(int code) { prop("rxPhase",code); finish(3); }
     void rxStart(unsigned kind) {
         rxBase[0]=0;rxType=kind;rxFrame=rxMap=rxSeen=rxPulse=rxChanged=rxWait=rxPulseOk=0;
-        rxHeld=false; sent=0; mode=20; began=GetTickCount();rxId=began&0x7fffffffu;
+        rxHeld=rxStarted=rxPaused=false;rxEnabled=true;rxGood=0;
+        prop("rxEnabled",1);
+        sent=0; mode=20; began=GetTickCount();rxId=began&0x7fffffffu;
         prop("activeTest",20);prop("rxId",rxId);prop("rxPhase",1);
         for(auto s:rxFields) prop(s,0);
         prop("rxClean",1);prop("rxPosted",0);prop("rxPicture",0);prop("rxAudio",0);
         prop("wideFrame",0);wideState(0);
-        prop("rxSeconds",kind==4?10:60);
-        if(kind>=3) wideCheck();
+        prop("rxSeconds",live()?90:kind==4?10:60);
+        if(kind>=3 && !live()) wideCheck();
         if(kind==4) {
             timer=startTimer(120,Qt::CoarseTimer);
             if(!timer){rxEnd(-3);return;}
@@ -263,35 +268,47 @@ class DisplayTest : public QObject {
             if(ms>=10000) {rxEnd(21);return;}
             prop("rxSeconds",10-ms/1000);return;
         }
-        if(ms>=60000) {rxEnd(21);return;}
+        if(live()) {
+            if(!rxStarted && ms>=90000) {rxEnd(21);return;}
+            if(ms-rxGood>8000) {rxEnd(25);return;}
+        } else if(ms>=60000) {rxEnd(21);return;}
         if(rxType==3 && rxMap && ms-rxSeen>2500) {rxEnd(24);return;}
         if(ms-rxPulse>=500) {
             rxPulse=ms;
             if(rxWrite(L"pulse",GetTickCount())) rxPulseOk=ms;
             else if(ms-rxPulseOk>=1500) {rxEnd(-2);return;}
-            prop("rxSeconds",60-ms/1000);
+            prop("rxSeconds",live()?(rxStarted?0:90-ms/1000):60-ms/1000);
         }
         if(rxFrame && ms-rxChanged>2500) prop("rxPicture",0);
         if(requested && (focusStatus()<0 || (!owns && ms-rxWait>3000) || ms-rxSeen>4000)) {
-            rxRelease();rxHeld=true;prop("rxAudio",ms-rxSeen>4000?-4:-2);
+            // A quiet map may resume. Never take focus back from a new audio source.
+            rxPaused=live() && owns && focusStatus()==1 && ms-rxSeen>4000;
+            rxRelease();rxHeld=true;prop("rxAudio",rxPaused?-4:-2);
         }
         wchar_t path[96];wsprintfW(path,L"%s\\status",rxBase);
-        unsigned info[14]={};DWORD got=0;
+        unsigned info[15]={};DWORD got=0,bytes=live()?60:56;
         HANDLE h=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
-        if(h!=INVALID_HANDLE_VALUE){ReadFile(h,info,sizeof info,&got,0);CloseHandle(h);}
-        if(got!=sizeof info || info[0]!=1) {
+        if(h!=INVALID_HANDLE_VALUE){ReadFile(h,info,bytes,&got,0);CloseHandle(h);}
+        if(got!=bytes || info[0]!=(live()?2u:1u)) {
             if(ms>4000 && WaitForSingleObject(rxChild,0)==0)rxEnd(-4);
             return;
         }
-        if(info[1]>21 || info[10]>245 || info[11]>64) {rxEnd(-5);return;}
+        if(info[1]>21 || (!live() && (info[10]>245 || info[11]>64))) {rxEnd(-5);return;}
+        if(live()) {
+            if(GetTickCount()-info[14]>2500) return;
+            rxGood=ms;
+            if(info[10]>0x7fffffffu || info[11]>0x7fffffffu ||
+               info[10]<rxFrame || info[11]<rxMap) {rxEnd(-5);return;}
+        }
         prop("rxPhase",info[1]);
         for(unsigned j=0;j<12;j++) prop(rxFields[j],(int)info[j+2]);
         if(info[1]>=10) {rxEnd(info[1]);return;}
         if(WaitForSingleObject(rxChild,0)==0) {rxEnd(-4);return;}
         if(info[6]!=1 || info[1]!=6) {
-            if(rxType==3 && rxMap) rxEnd(20);
+            if((rxType==3 && rxMap) || (live() && rxStarted)) rxEnd(20);
             return;
         }
+        if(live() && (info[10] || info[11])) rxStarted=true;
         if(rxType==3) {
             if(info[11]>rxMap) {
                 wsprintfW(path,L"%s\\wide%u.bmp",rxBase,info[11]);
@@ -302,10 +319,15 @@ class DisplayTest : public QObject {
             return;
         }
         if(rxType!=2 && info[10]>rxFrame) {
+            if(live() && rxFrame && slot(rxFrame)==slot(info[10])) prop("rxPicture",0);
             rxChanged=ms;rxFrame=info[10];prop("rxPicture",(int)rxFrame);
         }
-        if(rxType==1 || rxHeld || !info[11]) return;
-        if(rxMap!=info[11]) {rxSeen=ms;rxMap=info[11];}
+        if(rxType==1 || !info[11]) return;
+        if(rxMap!=info[11]) {
+            rxSeen=ms;rxMap=info[11];
+            if(rxPaused && rxEnabled) { rxHeld=rxPaused=false; }
+        }
+        if(rxHeld || !rxEnabled || (live() && ms-rxSeen>4000)) return;
         if(!requested) {
             rxHeld=true;
             if(!openMedia()) {prop("rxAudio",-1);return;}
@@ -315,11 +337,11 @@ class DisplayTest : public QObject {
         }
         if(focusStatus()!=1 || sent==(int)rxMap) return;
         owns=true;
-        wsprintfW(path,L"%s\\map%u.png",rxBase,rxMap);
+        wsprintfW(path,L"%s\\map%u.png",rxBase,slot(rxMap));
         if(!ihu_file_exists(path)) return;
         char local[96];int i=0;
         while(path[i]) {local[i]=(char)path[i];i++;}local[i]=0;
-        DimText a=field("Pontus Maps"),b=field("CarPlay"),c=field("Parked test"),d=field("Map"),picture=field(local);
+        DimText a=field("Pontus Maps"),b=field("CarPlay"),c=field(live()?"":"Parked test"),d=field(live()?"Karta":"Map"),picture=field(local);
         if(focusStatus()!=1 || !(send(dim,&a,&b,&c,&d,&picture)&255)) {
             rxRelease();rxHeld=true;prop("rxAudio",-3);return;
         }
@@ -845,13 +867,23 @@ public:
     void stop() { if(mode==20) rxEnd(22); else if(mode) finish(3); }
     void run(int which) {
         if(mode==20) {
+            if(live() && (which==76 || which==77)) {
+                if(which==76) {
+                    rxRelease();rxEnabled=false;rxHeld=true;rxPaused=false;
+                    sent=0;prop("rxAudio",0);prop("rxEnabled",0);
+                } else if(!rxEnabled || rxHeld) {
+                    rxEnabled=true;rxHeld=rxPaused=false;sent=0;
+                    prop("rxEnabled",1);prop("rxAudio",0);
+                }
+                return;
+            }
             if(which>=0x1000000 && which<0x1100000 && rxFrame && GetTickCount()-began-rxChanged<2500) {
                 unsigned v=which-0x1000000;
                 if((v&1023)<748 && (v>>10)<856) rxWrite(L"tap",v,true);
             }
             return;
         }
-        if(!mode && which>=70 && which<=74) {rxStart(which-70);return;}
+        if(!mode && which>=70 && which<=75) {rxStart(which-70);return;}
         if(which>=40 && which<=45) { control(which); return; }
         if(mode) return;
         wholeMap=which>=32 && which<=34;

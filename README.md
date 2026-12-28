@@ -1,6 +1,18 @@
 # Pontus Maps
 
-Parkerad prototyp för Sensus IHU 3.0. Appen visar rörlig spårkarta eller svängpilar, meter till nästa riktningsändring och återstående sträcka i förardisplayens mediaruta. Den använder egna spår. GPX-läget är fristående från den nya CarPlay-mottagaren.
+Trådbunden CarPlay för Sensus IHU 3.0. Pontus RX ingår i appen. Du kan visa CarPlay på mittskärmen och en karta i mediarutan mellan mätarna. Separata lokala GPX-verktyg finns kvar.
+
+## 0.12.0 • Starta CarPlay
+
+1. Parkera och välj **Visa nuvarande media** i förardisplayens inställningar. Koppla ur telefonen och avsluta andra CarPlay-appar.
+2. Välj **Starta CarPlay**. Anslut din iPhone via USB och godkänn anslutningen på telefonen. Öppna Apple Kartor och välj en rutt.
+3. Öppna **Meny** för att dölja kartan eller visa den igen. Om en annan ljudkälla har tagit över behöver du själv välja **Visa kartan igen**. Du kan återgå med **Visa CarPlay** eller välja **Avsluta CarPlay**. Hemknappen och vybyten avslutar sessionen.
+
+Standardläget väntar upp till 90 sekunder på den första bilden. En aktiv session har ingen testnedräkning. Om kartströmmen tystnar rensas mediarutan efter fyra sekunder. Visningen återupptas vid ny bild om appen hade ljudfokus. Vid avbrott, koppla ur telefonen och välj **Starta CarPlay igen**.
+
+Ljuduppspelning, mikrofon och Siri saknas. Musik kan pausas. Tillfälliga skärmbilder och kartor kan ligga kvar vid fel. Starta och hantera appen när bilen är parkerad. Den har ingen automatisk rörelsekontroll. Förlita dig inte på den lilla mediarutan som enda vägledning.
+
+![Startvyn](preview/start.png)
 
 ## Installera
 
@@ -8,7 +20,7 @@ Lägg till `wasprocker/Pontus-Maps` manuellt i Homebrew under Repositories. Väl
 
 ## 0.11.0 • Hel kartvy mellan mätarna
 
-Två separata prov under **CarPlay**. Endast när bilen står parkerad. Avsluta direkt om instrumenten påverkas. Ingen automatisk kontroll av hastighet eller växelläge.
+Två separata prov under **Testlägen**. Endast när bilen står parkerad. Avsluta direkt om instrumenten påverkas. Ingen automatisk kontroll av hastighet eller växelläge.
 
 1. Välj **Testram** med telefonen urkopplad. I tio sekunder visas en grön ytterram på 640 × 480 och en orange ram på 640 × 384. Kontrollera vilka hörn (1–4) som syns mellan mätarna. Den stora bilden på mittskärmen är en förhandsvisning.
 2. Välj **Hel kartvy**. Starta och anslut sedan din iPhone. Välj en rutt i Apple Kartor. Testet begär en separat kartström på 640 × 384 och visar hela bilden utan beskärning med start på rad 40. Provet varar högst 60 sekunder och stoppas om skärmen försvinner eller kartan slutar uppdateras i 2,5 s. Ingen mediaruta eller ljudbegäran används här. Kartbilder kan finnas kvar i den tillfälliga mappen vid fel.
@@ -18,16 +30,16 @@ Två separata prov under **CarPlay**. Endast när bilen står parkerad. Avsluta 
 
 ![Testram i simulator med en skärm](preview/wide-test.png)
 
-## Egen mottagare via USB
+## Testlägen för mottagaren
 
 **Parkerat försök i högst 60 sekunder.** PontusRX ingår i paketet och körs bara på begäran. Inga andra Homebrew-appar behövs. Starta inte samtidigt med en annan mottagare. Originalet i Sensus kan hinna ansluta först. Stäng av delat Wi-Fi, använd bara din egen telefon och koppla ur den innan du startar testet. Huvudenheten måste redan ha CarPlay. Välj **Visa nuvarande media** i förardisplayen.
 
-1. Öppna **CarPlay**, välj **Båda** och starta. Anslut telefonen när appen ber om det. Ge tillstånd på telefonen om den frågar. Välj Apple Kartor och en rutt på telefonen. Telefonen väljer kartapp och om den skickar en separat bild för förardisplayen.
+1. Öppna **Testlägen**, välj **Båda** och starta. Anslut telefonen när appen ber om det. Ge tillstånd på telefonen om den frågar. Välj Apple Kartor och en rutt på telefonen. Telefonen väljer kartapp och om den skickar en separat bild för förardisplayen.
 2. **Mittskärm** avkodar bara huvudbilden. **Bara karta** avkodar bara instrumentbilden. Båda kanalerna begärs i varje läge för att jämföra. Vänta tills mottagaren stannat och koppla ur telefonen mellan försöken.
 3. Fotografera räknarna efter testet, utan adresser eller personuppgifter. Svar är telefonens HTTP-status. Anslutningar visar om telefonen nådde mottagaren. Verifierad 1 betyder slutförd verifiering. Skärmval 1 betyder att telefonen känner till den andra skärmen. Kontrollera antal inkomna och avkodade bilder separat. Godkänt bildanrop visar inte vad som syntes i bilen.
 4. Avsluta före körning. Återanslut telefonen för vanlig CarPlay. Kontrollera att ljud och backkamera fungerar som vanligt.
 
-**Begränsningar** Ingen anslutning har verifierats på IHU 3.0. Testet ändrar inga brandväggsregler och stoppar inte Volvos mottagare. Om bilen stoppar inkommande trafik kan telefonen tacka ja utan att någon session startar. Upptäckt gäller en lokal CarPlay-tjänst via Bonjour och IPv6 link-local. Gränssnittet identifieras inte fysiskt som USB. Parkoppling sparas inte. Ingen ljuduppspelning, mikrofon eller Siri. Musik kan pausas. Den vanliga Sensus-ytan används, ingen ändring av navigationsutrustning. De tre vanliga lägena begär 748 × 856 och 640 × 480. I detta första prov visas huvudbilden nerskalad till 374 × 428 i hela appytan med upp till fyra bilder per sekund. Enkla tryck stöds. Kartan beskärs till mitten och visas i mediarutan med upp till en bild per sekund. Den kan vara för liten för att läsa.
+**Begränsningar** Det nya kontinuerliga läget har testats i simulator. Funktionen i olika bilar kan variera. Testet ändrar inga brandväggsregler och stoppar inte Volvos mottagare. Om bilen stoppar inkommande trafik kan telefonen tacka ja utan att någon session startar. Upptäckt gäller en lokal CarPlay-tjänst via Bonjour och IPv6 link-local. Gränssnittet identifieras inte fysiskt som USB. Parkoppling sparas inte. Ingen ljuduppspelning, mikrofon eller Siri. Musik kan pausas. Den vanliga Sensus-ytan används, ingen ändring av navigationsutrustning. De tre vanliga lägena begär 748 × 856 och 640 × 480. Huvudbilden visas nerskalad till 374 × 428 i hela appytan med upp till fyra bilder per sekund. Enkla tryck stöds. Kartan beskärs till mitten och visas i mediarutan med upp till en bild per sekund. Den kan vara för liten för att läsa.
 
 **Integritet** Huvudbild och karta kan visa privat information. Tillfälliga BMP- och PNG-bilder i `\\Temp\\PMX…` kan ligga kvar vid avbrott eller låsta filer. Ingen molnöverföring. Inga skärmbilder i rapporten.
 

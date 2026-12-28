@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PontusRX. Standalone wired receiver for a parked, time-limited test.
+// PontusRX. Standalone wired receiver with separate live and test profiles.
 // Based on LIVI by Lasse Heitgres and SensusCarPlay by klusekP. See RX/NOTICE.txt.
 // No writes to other processes, network policy or display hardware.
 #include <ihu/ihu.h>
@@ -18,7 +18,9 @@ static check::Status stats;
 static shared::Area localArea;
 static wchar_t base[64];
 static unsigned started,serial[2],last[2],errors,mode,beat;
-static bool opened[2],ready[2];
+static bool opened[2],ready[2],streaming;
+static bool live(){return mode==5;}
+static unsigned slot(unsigned seq){return live()?1+(seq-1)%8:seq;}
 static bool wideMode(){return mode==3;}
 static unsigned char pixels[54+640*384*3];
 static Raster::Png cover;
@@ -55,13 +57,13 @@ static bool emitFile(const wchar_t *file,const void *data,unsigned bytes,bool fr
     return ok;
 }
 static void report(unsigned phase) {
-    const unsigned info[]={1,phase,stats.phone,stats.asked,stats.joined,stats.paired,stats.verified,
-        stats.offers,stats.main,stats.map,serial[0],serial[1],errors,stats.chip};
-    emitFile(L"status",info,sizeof info,false);
+    const unsigned info[]={live()?2u:1u,phase,stats.phone,stats.asked,stats.joined,stats.paired,stats.verified,
+        stats.offers,stats.main,stats.map,serial[0],serial[1],errors,stats.chip,GetTickCount()};
+    emitFile(L"status",info,live()?sizeof info:sizeof info-4,false);
 }
 static bool outputVideo(bool map,unsigned char *p,unsigned size) {
     const unsigned i=map?1:0;
-    if((mode==1 && map)||(mode>=2 && !map)) return true;
+    if((mode==1 && map)||((mode==2 || wideMode()) && !map)) return true;
     const auto flags=projection::inspect(p,size).mask;
     if(flags&projection::NalSps) {
         const auto dim=projection::pictureSize(p,size);
@@ -91,15 +93,19 @@ static bool outputVideo(bool map,unsigned char *p,unsigned size) {
     wchar_t name[32],old[96];
     const unsigned seq=serial[i]+1;
     const wchar_t *form=wideMode()?L"wide%u.bmp":map?L"map%u.png":L"screen%u.bmp";
-    wsprintfW(name,form,seq);
-    if(!bytes || !exists(L"go") || !emitFile(name,album?cover.data:pixels,bytes,true)) {++errors;return false;}
+    wsprintfW(name,form,slot(seq));
+    if(!bytes || !exists(L"go") || !emitFile(name,album?cover.data:pixels,bytes,!live())) {++errors;return false;}
     serial[i]=seq;
-    if(seq>3) {wsprintfW(name,form,seq-3);wsprintfW(old,L"%s%s",base,name);DeleteFileW(old);}
+    if(seq>3) {wsprintfW(name,form,slot(seq-3));wsprintfW(old,L"%s%s",base,name);DeleteFileW(old);}
     return true;
 }
 static bool alive() {
     unsigned now=GetTickCount();
-    if(now-started>=60000 || !exists(L"go")) return false;
+    if(!exists(L"go")) return false;
+    if(live()) {
+        if(!streaming && now-started>=90000) return false;
+        if(streaming && (!stats.now || stats.verified!=1)) return false;
+    } else if(now-started>=60000) return false;
     wchar_t name[96]; wsprintfW(name,L"%spulse",base);
     HANDLE h=CreateFileW(name,GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
     if(h!=INVALID_HANDLE_VALUE) {
@@ -160,7 +166,8 @@ static int receive() {
                 ask(pairing::me.mac);
             }
             session::step(12);
-            if(stats.ended) return 20;
+            if(stats.ended || (live() && streaming && (!stats.now || stats.verified!=1))) return 20;
+            if(live() && stats.verified==1 && stats.now && (serial[0] || serial[1])) streaming=true;
             phase=stats.now?6:stats.verified==1?5:stats.joined?4:3;
         }
         static unsigned posted;
@@ -183,7 +190,7 @@ extern "C" int ihu_main() {
     unsigned id=0,k=0;
     if(!a) return 1;
     while(a[k]>='0' && a[k]<='9' && k<10) {id=10*id+(a[k]-'0');++k;}
-    if(!k || a[k]!=',' || a[k+1]<'0' || a[k+1]>'3' || a[k+2]) return 1;
+    if(!k || a[k]!=',' || a[k+1]<'0' || (a[k+1]>'3' && a[k+1]!='5') || a[k+2]) return 1;
     mode=a[k+1]-'0';
     wsprintfW(base,L"\\Temp\\PMX%u\\",id);
     if(!exists(L"go")) return 1;
@@ -194,5 +201,13 @@ extern "C" int ihu_main() {
     for(int i=0;i<4;i++) finder::drop(i);
     for(int i=0;i<2;i++) if(opened[i]) {rx_select(i);h264_close();}
     if(exists(L"go")) report(end);
+    if(live()) {
+        // The parent could have disappeared in the middle of a write.
+        wchar_t file[100];
+        for(unsigned j=1;j<=8;j++) {
+            wsprintfW(file,L"%sscreen%u.bmp",base,j);DeleteFileW(file);
+            wsprintfW(file,L"%smap%u.png",base,j);DeleteFileW(file);
+        }
+    }
     return 0;
 }

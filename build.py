@@ -67,7 +67,7 @@ def assets():
     from artwork import render
     render(pkg)
     meta=dict(version=cfg['VersionName'],ihu=['3.0'],author='wasprocker',
-              summary='GPX turn cues in the media display. Parked prototype.')
+              summary='Wired CarPlay and instrument map via Now Playing. IHU 3.0. No audio or Siri.')
     (pkg/'store.json').write_text(json.dumps(meta),encoding='utf-8')
 
 def compile_tile():
@@ -101,8 +101,8 @@ def publish_folder():
     repo.mkdir(exist_ok=True)
     index=repo/'spappstore.json'
     index.write_text(json.dumps(dict(format=1,name="Pontus Maps",discoverable=False,apps=[])),encoding='utf-8')
-    tool('add',repo,pkg,'--summary','IHU 3.0. Independent wired CarPlay receiver test with cluster map via artwork. Experimental, parked only. No sound. Temporary screen images.')
-    for version in ('0.10.1','0.10.0','0.9.0','0.8.0','0.7.0','0.6.0','0.5.0','0.4.0','0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
+    tool('add',repo,pkg,'--summary','IHU 3.0. Wired CarPlay with a map in Now Playing. Start while parked. No sound or Siri. Temporary images. Optional 60-second checks.')
+    for version in ('0.11.0','0.10.1','0.10.0','0.9.0','0.8.0','0.7.0','0.6.0','0.5.0','0.4.0','0.3.2','0.3.1','0.3.0','0.2.0','0.1.1','0.1.0'):
         old=root/'packages'/('0x000000B8-'+version+'.zip')
         if old.exists():
             tool('add',repo,old,'--older','--version',version,'--ihu','3.0')

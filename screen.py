@@ -79,6 +79,28 @@ assert asked==['full']
 snapshot('compact')
 layout(4)
 snapshot('start')
+assert get('home')
+click(360,575)
+assert asked.pop()==75 and get('rxLast')==5
+p('activeTest',20);p('rxPhase',2)
+snapshot('connecting')
+p('rxPhase',6);p('rxVerified',1);p('rxAudio',2)
+# Prevent a missing-file load in the offscreen fixture, then render the menu.
+p('liveMenu',True);p('rxPicture',282)
+snapshot('live')
+click(180,655);assert asked.pop()==76
+p('rxEnabled',0);p('rxAudio',0)
+click(180,655);assert asked.pop()==77
+p('rxEnabled',1);p('rxPicture',0)
+click(540,655);assert asked.pop()=='stop'
+p('activeTest',0);p('rxPhase',22);p('rxVerified',0);p('liveMenu',False)
+click(530,655)
+assert get('cpPage') and not get('home')
+click(620,40);assert get('home')
+click(168,655);assert not get('home') and get('navPage')
+click(130,38);assert get('home')
+click(168,655)
+snapshot('tools')
 click(360,40)
 assert get('cpPage') and asked==['full']
 snapshot('carplay')
@@ -111,8 +133,9 @@ p('changingView',1);p('changingView',0)
 assert asked.pop()=='stop'
 p('activeTest',0);p('rxPhase',22);p('rxPhone',0);p('rxAsked',0);p('rxJoined',0);p('rxPaired',0)
 snapshot('wide-result')
-click(630,40); assert not get('cpPage')
-assert get('navPage')
+click(630,40); assert not get('cpPage') and get('home')
+click(180,655)
+assert get('navPage') and not get('home')
 click(115,262)
 assert get('mapPage')
 def read_settings(view,nav):

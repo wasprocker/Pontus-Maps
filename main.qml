@@ -103,6 +103,38 @@ Item {
     function cycleReports() { previousRun=previousRun>=past.length?0:previousRun+1 }
     property bool navPage: true
     property bool cpPage: false
+    property bool home: true
+    property bool liveMenu: false
+    property bool liveRun: activeTest===20 && rxLast===5
+    property int rxEnabled: 1
+    property bool canResume: !rxEnabled || rxAudio<0
+    function liveAction() {
+        if(!ready || busy || confirm) return
+        rxLast=5; liveMenu=false; rxSeconds=90; rxPicture=0
+        testAsked(75)
+    }
+    function mapState() {
+        if(!rxEnabled) return "Dold"
+        if(rxAudio===-4) return "Väntar på ny karta"
+        if(rxAudio===-2) return "Ljudkälla ändrad"
+        if(rxAudio<0) return "Ej tillgänglig"
+        if(rxAudio===2) return "Karta skickad"
+        return rxMaps?"Begär mediarutan":"Väntar på karta"
+    }
+    function homeTitle() {
+        if(liveRun) return rxPhase===6?"CarPlay ansluten":rxStatus()
+        if(rxLast!==5) return "Apple CarPlay"
+        if(rxPhase===22 || rxPhase===20) return "CarPlay avslutad"
+        if(rxPhase===21) return "Ingen bild från iPhone"
+        return rxStatus()
+    }
+    function homeHelp() {
+        if(rxClean<0) return "Tillfälliga bilder kan finnas kvar i Sensus. Kontrollera efter omstart."
+        if(liveRun && rxPhase===6) return "Välj en rutt i Apple Kartor. Kartan visas i mediarutan mellan mätarna."
+        if(liveRun) return "Anslut din iPhone med USB. Godkänn CarPlay på telefonen om den frågar."
+        if(rxLast===5 && rxPhase!==22) return "Koppla ur din iPhone innan du startar igen. Öppna Testlägen för att felsöka."
+        return "Välj Visa nuvarande media i bilen. Anslut din iPhone med USB efter start och välj en rutt i Apple Kartor."
+    }
     property int rxChoice: 0
     property int rxLast: -1
     property int wideRoute: 0
@@ -110,7 +142,7 @@ Item {
     property int wideW: 0
     property int wideH: 0
     property int wideFrame: 0
-    property bool wideRun: cpPage && activeTest===20 && rxLast>=3
+    property bool wideRun: cpPage && activeTest===20 && (rxLast===3 || rxLast===4)
     function wideReport() {
         if(wideRoute===1) return wideRun?"Separat fönster öppet":"Separat fönster öppnades"
         if(wideRoute===0) return "Väntar på kartbild"
@@ -139,12 +171,12 @@ Item {
     property int rxMaps: 0
     property int rxErrors: 0
     property int rxChip: 0
-    property bool projecting: ready && cpPage && activeTest===20 && rxPicture>0
+    property bool projecting: ready && activeTest===20 && (cpPage || (home && liveRun && !liveMenu)) && rxPicture>0
     property string rxLabel: ["Båda","Mittskärm","Bara karta"][rxChoice]
     function rxStatus() {
         if(rxPhase<0) return ["","Mottagaren saknas","Fel i tillfällig mapp","Starten misslyckades","Mottagaren avslutades","Ogiltigt svar"][-rxPhase]
         if(rxPhase>=11 && rxPhase<=16) return ["Nätverk eller Bonjour saknas","Parkoppling kunde inte starta","Hittar inte CarPlay-tjänsten","Telefonen kunde inte nås","Inga lediga portar","Annonsering misslyckades"][rxPhase-11]
-        if(rxPhase>=20) return ["Anslutningen stängdes","Tiden är slut","Avbrutet","Skärmen ändrades","Kartan stannade"][rxPhase-20]
+        if(rxPhase>=20) return ["Anslutningen stängdes","Tiden är slut","Avbrutet","Skärmen ändrades","Kartan stannade","Mottagaren svarar inte"][rxPhase-20]
         if(rxPaired===2 || rxVerified===2 || rxChip>=65536) return "Parkopplingen nekades"
         return ["Anslut med kabel efter start","Startar Pontus RX","Anslut din iPhone med kabel","Väntar på anslutning","Parkopplar","Telefonen är verifierad","CarPlay-session igång","Testram utan telefon"][rxPhase] || "Väntar"
     }
@@ -523,17 +555,18 @@ Item {
         height: safeHeight>0?safeHeight-above:unit.height
         color: movie && part>0?"transparent":"#09141f"; clip: true
         Item {
-            anchors.fill: parent; visible: !movie
+            anchors.fill: parent; visible: !movie && !(ready && home)
         Image { x: 18; y: 12; width: 58; height: 58; source: "../icon.png" }
-        Text { x: 90; y: 11; text: cpPage?"‹   CarPlay":mapPage?"‹   Kartläge":benchPage?"‹   Biltest":navPage?"Pontus Maps":"‹   Till navigation"; color: ink; font.bold: true; font.pixelSize: 26 }
-        Text { x: 90; y: 44; text: "IHU 3.0  /  0.11.0  /  TEST"; color: muted; font.pixelSize: 14 }
+        Text { x: 90; y: 11; text: cpPage?"‹   CarPlay":mapPage?"‹   Kartläge":benchPage?"‹   Biltest":navPage?"‹   Start":"‹   Till navigation"; color: ink; font.bold: true; font.pixelSize: 26 }
+        Text { x: 90; y: 44; text: "IHU 3.0  /  0.12.0  /  TEST"; color: muted; font.pixelSize: 14 }
+        MouseArea { x: 0; y: 0; width: 276; height: 80; enabled: ready && !busy && navPage && !mapPage && !benchPage && !cpPage; onClicked: home=true }
         MouseArea { x: 0; y: 0; width: 335; height: 80; enabled: ready && !busy && (!navPage || benchPage || mapPage || cpPage); onClicked: { cpPage=false; mapPage=false; navPage=true; benchPage=false } }
         Rectangle {
             visible: ready && navPage && !benchPage && !mapPage && !cpPage && !busy
             x: panel.width-3*width-36; y: 12; width: Math.min(140,(panel.width-309)/3); height: 58; radius: 9; color: accent
-            Text { anchors.centerIn: parent; text: "CarPlay"; color: "#071820"; font.pixelSize: 21; font.bold: true }
+            Text { anchors.centerIn: parent; text: "Testlägen"; color: "#071820"; font.pixelSize: 19; font.bold: true }
             MouseArea { anchors.fill: parent; onClicked: {
-                cpPage=true
+                rxLast=-1;rxPhase=0;cpPage=true
             } }
         }
         Rectangle {
@@ -551,7 +584,7 @@ Item {
                 onClicked: {
                     if(busy) unit.halt("Avbrutet. Kör om valfritt test.")
                     else if(layoutState===3) unit.fullScreenAsked()
-                    else if(ready && cpPage) cpPage=false
+                    else if(ready && cpPage) {cpPage=false;home=true}
                     else if(ready && mapPage) mapPage=false
                     else if(ready && benchPage) { if(past.length) cycleReports(); else benchPage=false }
                     else if(ready && navPage) navPage=false
@@ -749,7 +782,7 @@ Item {
                       replaying?"Paus och spolning ingår i tidsgränsen på två minuter.":
                       (navTotal?distance(navTotal)+"   ·   "+navSent+" skickade   ·   ":"")+(navMode>=14?"GPS-svar "+navCount+"   ·   Med värden "+navGood:navRelease===1?"Ljudkälla släppt":"Uppspelning utan GPS") }
             Text { y: 608; width: parent.width; wrapMode: Text.Wrap; color: muted; font.pixelSize: 17
-                text: "Endast parkerat. Musik kan pausas. För Apple Kartor, välj CarPlay ovan. Övriga tester använder egna spår." }
+                text: "Endast parkerat. Musik kan pausas. Tryck på Start för att återgå till CarPlay." }
         }
         Item {
             visible: ready && cpPage
@@ -941,10 +974,94 @@ Item {
         }
         }
         Rectangle {
+            anchors.fill: parent; visible: ready && home; color: "#081522"
+            MouseArea { anchors.fill: parent }
+            Image { x: 24; y: 20; width: 58; height: 58; source: "../icon.png" }
+            Text { x: 99; y: 30; font.pixelSize: 28; font.bold: true; color: ink; text: "Pontus Maps" }
+            Text { anchors.right: parent.right; anchors.rightMargin: 26; y: 39; font.pixelSize: 16; color: muted; text: "IHU 3.0     /     0.12.0" }
+            Rectangle {
+                id: card
+                x: 24; y: 104; width: parent.width-48; height: Math.min(290,panel.height-521)
+                color: "#102e43"; radius: 18; clip: true
+                Item {
+                    width: 264; height: 280; anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right
+                    opacity: liveRun?0.35:0.9
+                    Repeater {
+                        model: 6
+                        Rectangle { x: 40; y: index*44+32; width: 285; height: 2; rotation: -24; color: "#255069" }
+                    }
+                    Repeater {
+                        model: 5
+                        Rectangle { x: 65+index*51; y: -30; height: 350; width: 2; rotation: -24; color: "#255069" }
+                    }
+                    Rectangle { x: 66; y: 152; height: 84; width: 9; color: accent; radius: 5 }
+                    Rectangle { x: 66; y: 149; height: 9; width: 98; color: accent; radius: 5 }
+                    Rectangle { x: 155; y: 69; height: 89; width: 9; color: accent; radius: 5 }
+                    Rectangle { x: 155; y: 69; height: 9; width: 55; color: accent; radius: 5 }
+                    Rectangle { x: 190; y: 57; width: 33; height: 33; radius: 17; color: amber; border.width: 6; border.color: "#103148" }
+                    Rectangle { x: 49; y: 210; width: 43; height: 43; radius: 22; color: "#2399ed"; border.width: 5; border.color: "white" }
+                }
+                Rectangle { anchors.fill: parent; radius: 18; color: "#102e43"; opacity: liveRun || rxLast===5?0.65:0.1 }
+                Text { x: 24; y: 22; font.pixelSize: 16; font.bold: true; color: accent
+                    text: liveRun?(rxVerified===1?"IPHONE ANSLUTEN":"ANSLUTER VIA USB"):"MITTSKÄRM OCH FÖRARDISPLAY" }
+                Text { x: 23; y: 53; color: ink; font.bold: true; font.pixelSize: homeTitle().length>23?26:34; text: homeTitle() }
+                Text { x: 24; y: 109; width: parent.width-228; wrapMode: Text.Wrap; color: "#d5e7ee"; font.pixelSize: 19; text: homeHelp() }
+            }
+            Column {
+                x: 24; y: card.y+card.height+18; width: parent.width-48; spacing: 14
+                Rectangle {
+                    width: parent.width; height: 112; radius: 13; color: "#102637"
+                    Repeater {
+                        model: 2
+                        Item {
+                            y: index*54; width: parent.width; height: 56
+                            Rectangle { visible: index===1; x: 20; width: parent.width-40; height: 1; color: "#244256" }
+                            Text { x: 20; anchors.verticalCenter: parent.verticalCenter; color: ink; font.pixelSize: 19; font.bold: true
+                                text: index?"Mellan mätarna":"Mittskärm" }
+                            Text { anchors.right: parent.right; anchors.rightMargin: 20; anchors.verticalCenter: parent.verticalCenter; color: liveRun?accent:muted; font.pixelSize: 19
+                                text: !liveRun?(index?"Karta i mediarutan":"CarPlay via USB"):index?mapState():rxPicture?"Bild mottagen":"Väntar på bild" }
+                        }
+                    }
+                }
+                Rectangle {
+                    width: parent.width; height: 78; radius: 14; color: liveRun?(rxPicture?accent:"#294a60"):accent
+                    Text { anchors.centerIn: parent; color: liveRun && !rxPicture?ink:"#05222a"; font.bold: true; font.pixelSize: 25
+                        text: liveRun?(rxPicture?"Visa CarPlay":"Väntar på CarPlay"):rxLast===5?"Starta CarPlay igen":"Starta CarPlay" }
+                    MouseArea { anchors.fill: parent; enabled: !busy || (liveRun && rxPicture>0); onClicked: { if(liveRun) liveMenu=false; else unit.liveAction() } }
+                }
+                Item {
+                    width: parent.width; height: 68
+                    Repeater {
+                        model: 2
+                        Rectangle {
+                            width: (parent.width-14)/2; height: 68; x: index*(width+14); radius: 12; color: liveRun && index?"#583135":"#183a50"
+                            Text { anchors.centerIn: parent; font.pixelSize: 20; font.bold: true; color: liveRun && index?"#ffdcc9":ink
+                                text: liveRun?(index?"Avsluta CarPlay":canResume?"Visa kartan igen":"Dölj kartan"):(index?"Testlägen":"GPX och verktyg") }
+                            MouseArea { anchors.fill: parent
+                                onClicked: {
+                                    if(liveRun) {
+                                        if(index) unit.halt("Avslutat")
+                                        else unit.testAsked(canResume?77:76)
+                                    } else if(!busy) {
+                                        home=false;navPage=true;mapPage=false;benchPage=false;cpPage=index===1
+                                        if(cpPage) {rxLast=-1;rxPhase=0}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Text {
+                    width: parent.width; wrapMode: Text.Wrap; color: rxClean<0?amber:muted; font.pixelSize: 16
+                    text: liveRun?"Meny öppnar den här vyn. Hemknappen avslutar CarPlay. Ljud och Siri saknas.":"Starta när bilen står parkerad. Ljud och Siri saknas. Musik kan pausas. Tillfälliga bilder kan bli kvar vid fel."
+                }
+            }
+        }
+        Rectangle {
             anchors.fill: parent; visible: projecting; color: "#071820"
             Image { id: rxDisplay; anchors.fill: parent; cache: false; asynchronous: false
                 fillMode: Image.PreserveAspectFit
-                source: projecting?"file:///Temp/PMX"+rxId+"/screen"+rxPicture+".bmp":""
+                source: projecting?"file:///Temp/PMX"+rxId+"/screen"+(liveRun?1+(rxPicture-1)%8:rxPicture)+".bmp":""
             }
             MouseArea { anchors.fill: parent
                 onClicked: {
@@ -956,8 +1073,8 @@ Item {
                 }
             }
             Rectangle { anchors.right: parent.right; anchors.top: parent.top; width: 126; height: 55; radius: 9; color: amber
-                Text { anchors.centerIn: parent; color: "#071820"; font.pixelSize: 19; font.bold: true; text: "Stopp "+rxSeconds }
-                MouseArea { anchors.fill: parent; onClicked: unit.halt("Stopp") }
+                Text { anchors.centerIn: parent; color: "#071820"; font.pixelSize: 19; font.bold: true; text: liveRun?"Meny":"Stopp "+rxSeconds }
+                MouseArea { anchors.fill: parent; onClicked: {if(liveRun) liveMenu=true;else unit.halt("Stopp")} }
             }
         }
         Rectangle {

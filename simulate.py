@@ -726,6 +726,14 @@ def test(tmp,exe,missing_blue=False):
             log.append(f.split('\\')[-1])
             return 88
         def rxread(p,t):
+            if mode.startswith('live_rx'):
+                assert p.arg(2)==60
+                if mode=='live_rx_silent': return 0
+                packet=status.copy()
+                packet[0]=2
+                p.w32(p.arg(1),*packet,(unit.ticks()+shift)&0xffffffff)
+                p.w32(p.arg(3),60)
+                return 1
             assert p.arg(2)==56
             p.w32(p.arg(1),*status);p.w32(p.arg(3),56)
             return 1
@@ -737,11 +745,11 @@ def test(tmp,exe,missing_blue=False):
             return 1
         def display(p,t):
             f=p.cstr(p.u32(p.arg(5)))
-            assert not f or f.endswith('\\map2.png'),f
+            assert not f or f.endswith('\\map2.png') or (mode.startswith('live_rx') and f.endswith('\\map3.png')),f
             calls.append(f)
             return 1
         arm.CALLS.update(CreateProcessW=spawn,CreateDirectoryW=lambda p,t:1,RemoveDirectoryW=lambda p,t:1,
-            GetFileAttributesW=lambda p,t:0x80 if mode!='rx_missing' and p.wstr(p.arg(0)).endswith(('PontusRX.exe','map2.png','Second.qml','wide2.bmp','wide3.bmp')) else arm.INVALID,
+            GetFileAttributesW=lambda p,t:0x80 if mode!='rx_missing' and p.wstr(p.arg(0)).endswith(('PontusRX.exe','map2.png','map3.png','Second.qml','wide2.bmp','wide3.bmp')) else arm.INVALID,
             CreateFileW=rxfile,ReadFile=rxread,WriteFile=rxwrite,DeleteFileW=lambda p,t:1,
             WaitForSingleObject=lambda p,t:258,CloseHandle=lambda p,t:1)
         arm.CALLS[SET]=display
@@ -800,6 +808,53 @@ def test(tmp,exe,missing_blue=False):
             assert not calls and 'request' not in events and not val('activeTest') and not val('wideFrame')
             assert val('rxPhase')==end,(case,prop)
             results['wide_'+str(action)+'_'+case]=[route,end]
+            proc.check_all()
+        for mode in ('live_rx_long','live_rx_hide','live_rx_gap','live_rx_revoke','live_rx_shutdown','live_rx_silent','live_rx_wait','live_rx_regress'):
+            log.clear();events.clear();calls.clear();launched.clear()
+            status[:]=[1,6,1,200,1,1,1,1,720,244,258,74,0,1]
+            if mode=='live_rx_wait': status[1:]=[2]+[0]*12
+            start(75);advance(300)
+            assert launched[0].endswith(',5'),(mode,launched)
+            end=22
+            if mode=='live_rx_silent':
+                advance(8200);end=25
+            elif mode=='live_rx_wait':
+                for _ in range(19): advance(4900)
+                end=21
+            else:
+                assert events==['request'],(mode,events,prop)
+                audio(4,1);advance(260)
+                assert val('rxPicture')==258 and val('rxPosted')==74 and calls[-1].endswith('map2.png')
+                if mode=='live_rx_long':
+                    for _ in range(24):
+                        status[10]+=8;status[11]+=8
+                        advance(2900)
+                    assert val('activeTest')==20 and val('rxPosted')==266 and val('rxPicture')==450
+                    start(0x1000000+374+428*1024);assert 'tap' in log
+                    layout(2);layout(4)
+                elif mode=='live_rx_shutdown':
+                    status[6]=0;advance(260);end=20
+                elif mode=='live_rx_regress':
+                    status[10]=2;advance(260);end=-5
+                else:
+                    if mode=='live_rx_hide':
+                        start(76);advance(250)
+                        assert not val('rxEnabled') and events.count('release')==1
+                    elif mode=='live_rx_revoke':
+                        audio(6,0);advance(260)
+                        assert val('rxAudio')==-2 and events[-1]=='stopped'
+                    else:
+                        advance(4500);assert val('rxAudio')==-4 and not val('rxPicture')
+                    status[11]+=1;advance(300)
+                    if mode!='live_rx_gap':
+                        assert events.count('request')==1
+                        start(77);advance(260)
+                    assert val('rxEnabled') and events.count('request')==2,(mode,prop,events)
+                    audio(4,1);advance(250)
+                    assert val('rxPosted')==75 and calls[-1].endswith('map3.png')
+                    emit('cancelAsked')
+            assert val('rxPhase')==end and not val('activeTest') and not val('rxPicture'),(mode,prop)
+            results[mode]=[end,val('rxPosted')]
             proc.check_all()
     return results
 
