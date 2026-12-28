@@ -32,7 +32,7 @@ Item {
     signal cancelAsked()
     onLayoutStateChanged: {
         confirm=false
-        if(!ready && running) cancelAsked()
+        if(layoutState!==3 && layoutState!==4 && activeTest!==0) cancelAsked()
     }
     function run() {
         if(!confirm || !ready || running) return
