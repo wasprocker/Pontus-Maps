@@ -51,7 +51,9 @@ static int querySecondary(int &w,int &h,int &displayAPI) {
     if(ok==1) {
         w=width(secondary.storage);
         h=height(secondary.storage);
-        stable=w==width(secondary.storage) && h==height(secondary.storage);
+        int againW=width(secondary.storage);
+        int againH=height(secondary.storage);
+        stable=w==againW && h==againH;
     }
     destroy(secondary.storage);
     if(secondary.fence!=edge) { surfaceDisabled=true; return -10; }
